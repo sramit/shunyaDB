@@ -35,11 +35,14 @@ func testConfig(t *testing.T) {
 		SSTIndexCacheSizeByte:    1 << 20,
 		// deliberately tiny so every test keeps crossing file, block and level boundaries:
 		// ~one data block per SST, L1 limit 8 KB, each level 4x the previous
-		CompactionStrategy:        "level",
-		CompactionCleanIntervalMs: 5,
-		L0FileThreshold:           2,
-		LnSizeThresholdMultiplier: 4,
-		SSTableFlushThresholdByte: 4 << 10,
+		CompactionStrategy:               "level",
+		CompactionCleanIntervalMs:        5,
+		WriteBatchCoordinatorMaxInterval: 100_000,
+		MaxWriteBatchProcessingCount:     1024,
+		MaxWriteBatchProcessingBytes:     1 << 20,
+		L0FileThreshold:                  2,
+		LnSizeThresholdMultiplier:        4,
+		SSTableFlushThresholdByte:        4 << 10,
 	}
 
 	for _, d := range []string{config.ShunyaConfigs.WALDir, config.ShunyaConfigs.DataDir, config.ShunyaConfigs.ManifestDir} {
@@ -50,16 +53,20 @@ func testConfig(t *testing.T) {
 
 }
 
+// put and del write through the public API and return the visible LSN afterwards: at
+// or above the write's own LSN, and exactly it when no other writer is running.
 func put(s *Storage, k, v []byte) constants.LsnType {
-	lsn := s.AppendToWal(EncodeWalCommand(constants.PutEntry, k, v))
-	s.Put(k, v, lsn)
-	return lsn
+	if err := s.Put(k, v); err != nil {
+		panic(err)
+	}
+	return constants.LsnType(s.visibleLsn.Load())
 }
 
 func del(s *Storage, k []byte) constants.LsnType {
-	lsn := s.AppendToWal(EncodeWalCommand(constants.DelEntry, k, nil))
-	s.Del(k, lsn)
-	return lsn
+	if err := s.Del(k); err != nil {
+		panic(err)
+	}
+	return constants.LsnType(s.visibleLsn.Load())
 }
 
 // newTestStorage starts a storage on a fresh temp directory with the real picker.
@@ -105,14 +112,13 @@ func TestRandomOpsAgainstModel(t *testing.T) {
 	validMap := map[string][]byte{}
 	const numKeys = 2000
 	const numOps = 50_000
-	var lastLsn constants.LsnType
 	countPassW := 0
 	countPassD := 0
 	countPassR := 0
 	countRR := 0
 
 	check := func(k string) {
-		got := s.Get([]byte(k), lastLsn)
+		got := s.Get([]byte(k))
 		want, ok := validMap[k]
 		if !ok && got != nil {
 			fmt.Printf("countR: %d, countW: %d, countD: %d, countRR: %d\n", countPassR, countPassW, countPassD, countRR)
@@ -132,11 +138,11 @@ func TestRandomOpsAgainstModel(t *testing.T) {
 		switch p := r.IntN(100); {
 		case p < 60:
 			v := fmt.Appendf(nil, "val-%d-%s", i, bytes.Repeat([]byte("x"), r.IntN(200)))
-			lastLsn = put(s, []byte(k), v)
+			put(s, []byte(k), v)
 			validMap[k] = v
 			countPassW++
 		case p < 75:
-			lastLsn = del(s, []byte(k))
+			del(s, []byte(k))
 			delete(validMap, k)
 			countPassD++
 		default:

@@ -24,3 +24,5 @@ sst_index_cache_size_byte: 10000
 sst_flush_threshold_bytes: 65536
 compaction_queue_size: 5
 compaction_clean_interval_ms: 60000
+max_write_batch_processing_count: 10
+max_write_batch_processing_bytes: 4096

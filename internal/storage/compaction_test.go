@@ -42,6 +42,8 @@ func newManualStorage(t *testing.T) *Storage {
 
 func flushL0(t *testing.T, s *Storage, lsn *constants.LsnType, entries ...kv) uint64 {
 	t.Helper()
+	// continue after anything already written through the public API
+	*lsn = max(*lsn, constants.LsnType(s.visibleLsn.Load()))
 	mem := memtable.NewMemtable(memtable.SKIPLIST)
 	for _, e := range entries {
 		*lsn++
@@ -52,6 +54,9 @@ func flushL0(t *testing.T, s *Storage, lsn *constants.LsnType, entries ...kv) ui
 		}
 	}
 	s.FlushMemTable(mem)
+	// make the flushed entries readable and keep later writes above them
+	s.wal.AdvanceLsnTo(*lsn)
+	s.visibleLsn.Store(uint64(*lsn))
 	return atomic.LoadUint64(&s.manifest.maxSStFileNum)
 }
 
@@ -101,7 +106,7 @@ func fileContents(t *testing.T, s *Storage, fileNum uint64) []fileEntry {
 
 func expectGet(t *testing.T, s *Storage, lsn constants.LsnType, key string, want []byte) {
 	t.Helper()
-	got := s.Get([]byte(key), lsn)
+	got := s.Get([]byte(key))
 	if !bytes.Equal(got, want) {
 		t.Fatalf("Get(%q) = %.30q, want %.30q", key, got, want)
 	}
@@ -351,7 +356,7 @@ func TestCompactionAgainstModel(t *testing.T) {
 
 		for i := range numKeys {
 			k := key(i)
-			got := s.Get([]byte(k), lsn)
+			got := s.Get([]byte(k))
 			if want := model[k]; !bytes.Equal(got, want) {
 				t.Fatalf("round %d: Get(%q) = %.30q, want %.30q (seed=%d)", round, k, got, want, seed)
 			}
@@ -476,7 +481,7 @@ func TestCompactionEndToEnd(t *testing.T) {
 
 	for i := range numKeys {
 		k := key(i)
-		if got, want := s.Get(k, lastLsn), model[string(k)]; !bytes.Equal(got, want) {
+		if got, want := s.Get(k), model[string(k)]; !bytes.Equal(got, want) {
 			t.Fatalf("Get(%s) = %.30q, want %.30q (seed=%d)", k, got, want, seed)
 		}
 	}

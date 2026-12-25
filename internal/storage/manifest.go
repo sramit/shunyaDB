@@ -478,3 +478,7 @@ func cleanupStaleSst(levels [][]sstable.SSTableMeta) {
 		}
 	}
 }
+
+func (manifest *Manifest) Close() {
+
+}

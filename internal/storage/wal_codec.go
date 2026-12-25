@@ -12,22 +12,32 @@ const (
 	walCmdValLenSize = 4
 )
 
-func EncodeWalCommand(op constants.EntryType, key []byte, value []byte) []byte {
-	totalSize := walCmdOpSize + walCmdKeyLenSize + len(key) + walCmdValLenSize + len(value)
-	encoded := make([]byte, totalSize)
+func EncodeWalCommandBatch(writeRequests []*writeReq) [][]byte {
+	encoded := make([][]byte, len(writeRequests))
 
-	offset := 0
-	encoded[offset] = byte(op)
-	offset += walCmdOpSize
+	for i := 0; i < len(writeRequests); i++ {
+		commandSize := walCmdOpSize + walCmdKeyLenSize + len(writeRequests[i].key) + walCmdValLenSize + len(writeRequests[i].value)
+		encoded[i] = make([]byte, commandSize)
+	}
 
-	binary.LittleEndian.PutUint32(encoded[offset:], uint32(len(key)))
-	offset += walCmdKeyLenSize
-	copy(encoded[offset:], key)
-	offset += len(key)
+	for i, writeReq := range writeRequests {
+		if writeReq == nil {
+			return encoded
+		}
+		offset := 0
 
-	binary.LittleEndian.PutUint32(encoded[offset:], uint32(len(value)))
-	offset += walCmdValLenSize
-	copy(encoded[offset:], value)
+		encoded[i][offset] = byte(writeReq.op)
+		offset += walCmdOpSize
+
+		binary.LittleEndian.PutUint32(encoded[i][offset:], uint32(len(writeReq.key)))
+		offset += walCmdKeyLenSize
+		copy(encoded[i][offset:], writeReq.key)
+		offset += len(writeReq.key)
+
+		binary.LittleEndian.PutUint32(encoded[i][offset:], uint32(len(writeReq.value)))
+		offset += walCmdValLenSize
+		copy(encoded[i][offset:], writeReq.value)
+	}
 
 	return encoded
 }

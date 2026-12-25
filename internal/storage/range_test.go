@@ -30,7 +30,7 @@ func expectedRange(model map[string][]byte, start, end []byte) [][]byte {
 func scanAll(t *testing.T, s *Storage, start, end []byte, limit int, lsn constants.LsnType) []constants.RangeData {
 	var all []constants.RangeData
 	for pages := 0; ; pages++ {
-		resp := s.Range(start, end, limit, lsn)
+		resp := s.Range(start, end, limit)
 		if len(resp.Data) > limit {
 			t.Fatalf("page has %d items, limit %d", len(resp.Data), limit)
 		}
@@ -114,8 +114,8 @@ func TestRangeReleasesFiles(t *testing.T) {
 
 	// a full scan, one that stops at the limit and one that stops at the end key
 	scanAll(t, s, nil, nil, 100, lsn)
-	s.Range(nil, nil, 1, lsn)
-	s.Range([]byte("k1"), []byte("k2"), 100, lsn)
+	s.Range(nil, nil, 1)
+	s.Range([]byte("k1"), []byte("k2"), 100)
 
 	for _, fn := range files {
 		sstRead, ok := s.cacheManager.OpenSstCache.GetIfPresent(fn)

@@ -7,7 +7,6 @@ import (
 	"net"
 
 	"github.com/ssg2526/shunya/config"
-	constants "github.com/ssg2526/shunya/internal/constants"
 	"github.com/ssg2526/shunya/internal/storage"
 )
 
@@ -65,16 +64,16 @@ func handleConnection(conn net.Conn, storageEngine *storage.Storage) {
 			conn.Write([]byte("command failed"))
 			continue
 		}
-		var lsn constants.LsnType
-		if commandData.op != uint16(GET) {
-			entryType := constants.PutEntry
-			if commandData.op == uint16(DEL) {
-				entryType = constants.DelEntry
-			}
-			lsn = storageEngine.AppendToWal(storage.EncodeWalCommand(entryType, commandData.key, commandData.value))
-		}
+		// var lsn constants.LsnType
+		// if commandData.op != uint16(GET) {
+		// 	entryType := constants.PutEntry
+		// 	if commandData.op == uint16(DEL) {
+		// 		entryType = constants.DelEntry
+		// 	}
+		// lsn = storageEngine.AppendToWal(storage.EncodeWalCommand(entryType, commandData.key, commandData.value))
+		// }
 
-		returnVal, _ := executeCommand(commandData, lsn, storageEngine)
+		returnVal, _ := executeCommand(commandData, storageEngine)
 		_, errWrite := conn.Write([]byte(returnVal))
 		if errWrite != nil {
 			fmt.Print("error while sending ack")
@@ -131,14 +130,14 @@ func parseAndValidateCommand(inputBytes []byte) (*CommandData, error) {
 	}
 }
 
-func executeCommand(commandData *CommandData, lsn constants.LsnType, storage *storage.Storage) ([]byte, error) {
+func executeCommand(commandData *CommandData, storage *storage.Storage) ([]byte, error) {
 	if commandData.op == uint16(GET) {
-		return storage.Get(commandData.key, lsn), nil
+		return storage.Get(commandData.key), nil
 	} else if commandData.op == uint16(SET) {
-		storage.Put(commandData.key, commandData.value, lsn)
+		storage.Put(commandData.key, commandData.value)
 		return []byte("OK"), nil
 	} else if commandData.op == uint16(DEL) {
-		storage.Del(commandData.key, lsn)
+		storage.Del(commandData.key)
 		return []byte("OK"), nil
 	}
 	return []byte("Failed"), nil

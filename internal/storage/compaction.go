@@ -55,6 +55,23 @@ func (storage *Storage) StartCompactionLoop() {
 	go func() {
 		for compactionPlan := range storage.compactionQueue {
 			storage.RunCompaction(compactionPlan)
+			storage.manifest.appendMu.Lock()
+			compactionQ := *storage.compactionQPtr.Load()
+			compactionQPostRm := slices.DeleteFunc(slices.Clone(compactionQ), func(p *compaction.Plan) bool { return p == compactionPlan })
+			NewPlan := storage.picker.Pick(storage.manifest.currentVersion.Levels)
+
+			for NewPlan != nil && storage.ValidatePlan(NewPlan) {
+				newCompactionQ := append(slices.Clone(compactionQPostRm), NewPlan)
+				storage.compactionQPtr.Store(&newCompactionQ)
+				storage.manifest.appendMu.Unlock()
+				storage.RunCompaction(NewPlan)
+				storage.manifest.appendMu.Lock()
+				compactionQ = *storage.compactionQPtr.Load()
+				compactionQPostRm = slices.DeleteFunc(slices.Clone(compactionQ), func(p *compaction.Plan) bool { return p == NewPlan })
+				NewPlan = storage.picker.Pick(storage.manifest.currentVersion.Levels)
+			}
+			storage.compactionQPtr.Store(&compactionQPostRm)
+			storage.manifest.appendMu.Unlock()
 		}
 	}()
 }
@@ -143,22 +160,6 @@ func (storage *Storage) RunCompaction(plan *compaction.Plan) {
 	}
 
 	storage.manifest.AppendToManifest(manifestEntry)
-
-	storage.manifest.appendMu.Lock()
-	compactionQ := *storage.compactionQPtr.Load()
-	compactionQPostRm := slices.DeleteFunc(slices.Clone(compactionQ), func(p *compaction.Plan) bool { return p == plan })
-	NewPlan := storage.picker.Pick(storage.manifest.currentVersion.Levels)
-
-	if NewPlan != nil && storage.ValidatePlan(NewPlan) {
-		newCompactionQ := append(slices.Clone(compactionQPostRm), NewPlan)
-		storage.compactionQPtr.Store(&newCompactionQ)
-		storage.manifest.appendMu.Unlock()
-		storage.compactionQueue <- NewPlan
-	} else {
-		storage.compactionQPtr.Store(&compactionQPostRm)
-		storage.manifest.appendMu.Unlock()
-	}
-
 }
 
 func appendPutOpToManifestEntry(sst *sstable.SSTable, targetLvl int, manifestEntry *ManifestEntry) {

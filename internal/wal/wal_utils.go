@@ -8,8 +8,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"sync/atomic"
+	"time"
 
 	"github.com/cespare/xxhash/v2"
+	constants "github.com/ssg2526/shunya/internal/constants"
 )
 
 const (
@@ -20,20 +23,32 @@ const (
 	totalHeaderSize = lsnSize + lengthSize + checksumSize + timestampSize
 )
 
-func MarshalWalEntry(walEntry *WAL_Entry) ([]byte, int) {
+func (wal *WAL) marshalWalEntry(commandDataBatch [][]byte) ([]byte, []constants.LsnType) {
 
 	// is it possible to not use this make and use a sync.Pool with a bigger size
-	walDataLen := len(walEntry.data)
-	marshalled := make([]byte, totalHeaderSize+walDataLen)
+	totalBytes := 0
+	for _, commandData := range commandDataBatch {
+		totalBytes = totalBytes + totalHeaderSize + len(commandData)
+	}
+	marshalled := make([]byte, totalBytes)
+	offset := 0
+	assignedLsns := make([]constants.LsnType, len(commandDataBatch))
+	for i, commandData := range commandDataBatch {
+		latestLsn := atomic.AddUint64(&wal.lastLSN, 1)
+		assignedLsns[i] = constants.LsnType(latestLsn)
+		binary.LittleEndian.PutUint64(marshalled[offset:offset+lsnSize], latestLsn)
+		offset += lsnSize
+		binary.LittleEndian.PutUint64(marshalled[offset:offset+timestampSize], uint64(time.Now().UnixMilli()))
+		offset += timestampSize
+		binary.LittleEndian.PutUint64(marshalled[offset:offset+checksumSize], checksum(commandData))
+		offset += checksumSize
+		binary.LittleEndian.PutUint32(marshalled[offset:offset+lengthSize], uint32(len(commandData)))
+		offset += lengthSize
+		copy(marshalled[offset:offset+len(commandData)], commandData)
+		offset += len(commandData)
+	}
 
-	binary.LittleEndian.PutUint64(marshalled[:8], walEntry.lsn)
-	binary.LittleEndian.PutUint64(marshalled[8:16], uint64(walEntry.timestamp))
-	binary.LittleEndian.PutUint64(marshalled[16:24], walEntry.checksum)
-	binary.LittleEndian.PutUint32(marshalled[24:totalHeaderSize], uint32(walEntry.length))
-
-	copy(marshalled[totalHeaderSize:], walEntry.data)
-
-	return marshalled, totalHeaderSize + walDataLen
+	return marshalled, assignedLsns
 }
 
 func UnmarshalWalEntry(byteDataWalEntry []byte) *WAL_Entry {
@@ -165,7 +180,7 @@ func getLastLogSequenceNumber(file *os.File) uint64 {
 	return lsn
 }
 
-func getNewSegmentName(currLsn uint64) string {
+func getNewSegmentName(currLsn constants.LsnType) string {
 	return segmentPrefix + fmt.Sprintf("%016d", currLsn) + segmentSuffix
 }
 

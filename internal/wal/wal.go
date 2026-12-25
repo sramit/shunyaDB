@@ -76,21 +76,26 @@ func InitWal() *WAL {
 	return wal
 }
 
-func (wal *WAL) AppendToWal(commandData []byte) constants.LsnType {
-	newLsn := atomic.AddUint64(&wal.lastLSN, 1)
-	walEntry := &WAL_Entry{
-		lsn:       newLsn,
-		length:    int32(len(commandData)),
-		data:      commandData,
-		checksum:  checksum(commandData),
-		timestamp: time.Now().UnixMilli(),
+func (wal *WAL) LastLsn() constants.LsnType {
+	return constants.LsnType(atomic.LoadUint64(&wal.lastLSN))
+}
+
+func (wal *WAL) AdvanceLsnTo(lsn constants.LsnType) {
+	if uint64(lsn) > atomic.LoadUint64(&wal.lastLSN) {
+		atomic.StoreUint64(&wal.lastLSN, uint64(lsn))
 	}
-	byteDataWalEntry, walEntryByteLength := MarshalWalEntry(walEntry)
+}
 
-	wal.mu.Lock()
-	defer wal.mu.Unlock()
+func (wal *WAL) AppendToWal(commandDataBatch [][]byte) []constants.LsnType {
 
-	wal.rotateWalSegmentIfRequired(walEntryByteLength, newLsn)
+	byteDataWalEntry, newLsns := wal.marshalWalEntry(commandDataBatch)
+
+	if !wal.shouldFsync {
+		wal.mu.Lock()
+		defer wal.mu.Unlock()
+	}
+
+	wal.rotateWalSegmentIfRequired(len(byteDataWalEntry), newLsns[len(newLsns)-1])
 	if _, err := wal.bufWriter.Write(byteDataWalEntry); err != nil {
 		if err != nil {
 			// fmt.Println(err)
@@ -101,8 +106,8 @@ func (wal *WAL) AppendToWal(commandData []byte) constants.LsnType {
 		wal.bufWriter.Flush()
 		wal.currSegment.Sync()
 	}
-	wal.currSegmentOffset += walEntryByteLength
-	return constants.LsnType(newLsn)
+	wal.currSegmentOffset += len(byteDataWalEntry)
+	return newLsns
 }
 
 func (wal *WAL) ReplayWal(sinceLsn constants.LsnType, apply func(lsn constants.LsnType, data []byte) error) error {
@@ -164,13 +169,13 @@ func (wal *WAL) replaySegment(path string, sinceLsn constants.LsnType, apply fun
 	}
 }
 
-func (wal *WAL) rotateWalSegmentIfRequired(size int, newLsn uint64) {
+func (wal *WAL) rotateWalSegmentIfRequired(size int, newLsn constants.LsnType) {
 	if wal.maxSegmentSize-wal.currSegmentOffset < size {
 		wal.rotateWalSegment(newLsn)
 	}
 }
 
-func (wal *WAL) rotateWalSegment(newLsn uint64) {
+func (wal *WAL) rotateWalSegment(newLsn constants.LsnType) {
 	if wal.bufWriter != nil {
 		if err := wal.bufWriter.Flush(); err != nil {
 			fmt.Println("flush error:", err)
@@ -210,4 +215,8 @@ func (wal *WAL) syncWalBufferToDisk() {
 			return
 		}
 	}
+}
+
+func (wal *WAL) Close() {
+
 }

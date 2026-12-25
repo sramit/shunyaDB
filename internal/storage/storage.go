@@ -25,6 +25,8 @@ type Storage struct {
 	idleFlushTicker       *time.Ticker
 	wal                   *wal.WAL
 	manifest              *Manifest
+	visibleLsn            atomic.Uint64
+	writeCoordinator      *WriteCooridinator
 	cacheManager          *sstable.CacheManager
 	picker                CompactionPicker
 	compactionQPtr        atomic.Pointer[[]*compaction.Plan]
@@ -35,12 +37,19 @@ type Storage struct {
 	cancel                context.CancelFunc
 }
 
+type writeReq struct {
+	op    constants.EntryType
+	key   []byte
+	value []byte
+	done  chan error
+}
+
 const (
 	MEM_TABLE_FLUSH_SIZE = 417792 //67108864 //
 )
 
-func (storage *Storage) AppendToWal(commandData []byte) constants.LsnType {
-	return storage.wal.AppendToWal(commandData)
+func (storage *Storage) appendToWal(commandsData [][]byte) []constants.LsnType {
+	return storage.wal.AppendToWal(commandsData)
 }
 
 func InitStorage() (*Storage, error) {
@@ -96,6 +105,8 @@ func InitStorage() (*Storage, error) {
 	emptyCompactionQptr := []*compaction.Plan{}
 	storage.compactionQPtr.Store(&emptyCompactionQptr)
 
+	storage.writeCoordinator = InitCoordinator(storage)
+
 	storage.StartFlushLoop()
 	storage.StartCompactionLoop()
 	go storage.StartIdleFlushWorker(time.Duration(config.ShunyaConfigs.IdleFlushIntervalMs) * time.Millisecond)
@@ -109,15 +120,20 @@ func InitStorage() (*Storage, error) {
 }
 
 func (storage *Storage) RestoreData() error {
-	return storage.wal.ReplayWal(storage.manifest.maxLsn, func(lsn constants.LsnType, data []byte) error {
+	err := storage.wal.ReplayWal(storage.manifest.maxLsn, func(lsn constants.LsnType, data []byte) error {
 		op, key, value := DecodeWalCommand(data)
-		if op == constants.DelEntry {
-			storage.Del(key, lsn)
-		} else {
-			storage.Put(key, value, lsn)
-		}
+		storage.applyToMemtable(op, key, value, lsn)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	// This is done to ensure in case last wal segments also gets deleted as it is flushed and no new writes come
+	lastLsn := max(storage.wal.LastLsn(), storage.manifest.maxLsn)
+	storage.wal.AdvanceLsnTo(lastLsn)
+	storage.visibleLsn.Store(uint64(lastLsn))
+	return nil
 }
 
 func (storage *Storage) addMemTable() memtable.Memtable {
@@ -135,7 +151,8 @@ func (storage *Storage) addMemTable() memtable.Memtable {
 	return memtableObj
 }
 
-func (storage *Storage) Get(key []byte, lsn constants.LsnType) []byte {
+func (storage *Storage) Get(key []byte) []byte {
+	lsn := constants.LsnType(storage.visibleLsn.Load())
 	curMtQ := *storage.mtQPtr.Load()
 	for i := len(curMtQ) - 1; i >= 0; i-- {
 		data, lookupResult := curMtQ[i].Get(key, lsn)
@@ -174,7 +191,8 @@ func (storage *Storage) Get(key []byte, lsn constants.LsnType) []byte {
 	return nil
 }
 
-func (storage *Storage) Range(startKey []byte, endKey []byte, limit int, lsnSnapshot constants.LsnType) constants.RangeResponse {
+func (storage *Storage) Range(startKey []byte, endKey []byte, limit int) constants.RangeResponse {
+	lsnSnapshot := constants.LsnType(storage.visibleLsn.Load())
 
 	curMtQ := *storage.mtQPtr.Load()
 	manifestVersion := storage.manifest.AcquireRef()
@@ -228,23 +246,28 @@ func (storage *Storage) Range(startKey []byte, endKey []byte, limit int, lsnSnap
 	}
 }
 
-// TODO: need to implememt soft throttling and hard throttling
-func (storage *Storage) Put(key []byte, value []byte, lsn constants.LsnType) []byte {
-	storage.mu.Lock()
-	storage.checkMemTableForFreeze()
-	defer storage.mu.Unlock()
-	targetMem := storage.activeMem
-	targetMem.Put(key, value, lsn, constants.PutEntry)
-	return []byte("OK")
+func (storage *Storage) Put(key []byte, value []byte) error {
+	req := &writeReq{op: constants.PutEntry, key: key, value: value, done: make(chan error, 1)}
+	storage.writeCoordinator.reqQ <- req
+	return <-req.done
 }
 
-func (storage *Storage) Del(key []byte, lsn constants.LsnType) []byte {
+func (storage *Storage) Del(key []byte) error {
+	req := &writeReq{op: constants.DelEntry, key: key, value: nil, done: make(chan error, 1)}
+	storage.writeCoordinator.reqQ <- req
+	return <-req.done
+}
+
+func (storage *Storage) applyToMemtable(op constants.EntryType, key, value []byte, lsn constants.LsnType) {
 	storage.mu.Lock()
 	storage.checkMemTableForFreeze()
 	defer storage.mu.Unlock()
-	targetMem := storage.activeMem
-	targetMem.Put(key, nil, lsn, constants.DelEntry)
-	return []byte("OK")
+	if op == constants.DelEntry {
+		storage.activeMem.Put(key, value, lsn, constants.DelEntry)
+	} else if op == constants.PutEntry {
+		storage.activeMem.Put(key, value, lsn, constants.PutEntry)
+	}
+
 }
 
 func (storage *Storage) checkMemTableForFreeze() {
@@ -273,4 +296,13 @@ func (storage *Storage) buildIteratorForKey(level []sstable.SSTableMeta, startKe
 		iterArr = append(iterArr, sstable.NewIterator(storage.ctx, sstMeta.SstFileNum, storage.cacheManager, constants.Range))
 	}
 	return iterArr
+}
+
+func (storage *Storage) Close() {
+	// stop taking new writes and reads
+	// flush whatever memtables are there and cleanup the queues and channels
+	// if a flush triggers a compaction then don't do that compaction
+	storage.ctx.Done()
+	storage.wal.Close()
+	storage.manifest.Close()
 }
