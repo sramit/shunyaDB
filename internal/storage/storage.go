@@ -24,6 +24,7 @@ type Storage struct {
 	flushQueue            chan memtable.Memtable
 	idleFlushTicker       *time.Ticker
 	wal                   *wal.WAL
+	delOldWalSegTicker    *time.Ticker
 	manifest              *Manifest
 	visibleLsn            atomic.Uint64
 	writeCoordinator      *WriteCooridinator
@@ -89,7 +90,8 @@ func InitStorage() (*Storage, error) {
 		activeMem:             memtableObj,
 		flushQueue:            make(chan memtable.Memtable, config.ShunyaConfigs.FlushQueueSize),
 		idleFlushTicker:       time.NewTicker(time.Duration(config.ShunyaConfigs.IdleFlushIntervalMs) * time.Millisecond),
-		wal:                   wal.InitWal(),
+		wal:                   wal.InitWal(manifest.maxLsn),
+		delOldWalSegTicker:    time.NewTicker(time.Duration(config.ShunyaConfigs.WALRmOldSegmentIntervalMs) * time.Millisecond),
 		manifest:              manifest,
 		cacheManager:          sstable.InitCacheManager(),
 		compactionQueue:       make(chan *compaction.Plan, config.ShunyaConfigs.CompactionQueueSize),
@@ -115,6 +117,7 @@ func InitStorage() (*Storage, error) {
 	if err := storage.RestoreData(); err != nil {
 		return nil, err
 	}
+	go storage.StartRmOldWalSegFileTimer()
 
 	return storage, nil
 }
@@ -134,6 +137,21 @@ func (storage *Storage) RestoreData() error {
 	storage.wal.AdvanceLsnTo(lastLsn)
 	storage.visibleLsn.Store(uint64(lastLsn))
 	return nil
+}
+
+func (storage *Storage) StartRmOldWalSegFileTimer() {
+	for {
+		select {
+		case <-storage.delOldWalSegTicker.C:
+			storage.manifest.appendMu.Lock()
+			maxLsn := storage.manifest.maxLsn
+			storage.manifest.appendMu.Unlock()
+			storage.wal.DeleteFlushedWalSegments(uint64(maxLsn))
+
+		case <-storage.ctx.Done():
+			return
+		}
+	}
 }
 
 func (storage *Storage) addMemTable() memtable.Memtable {

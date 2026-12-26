@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,7 +45,7 @@ type WAL_Entry struct {
 	data      []byte
 }
 
-func InitWal() *WAL {
+func InitWal(maxFlushedLsn constants.LsnType) *WAL {
 	fmt.Println(config.ShunyaConfigs.WALDir)
 	currSegmentFile, lastLSN := getCurrSegment(config.ShunyaConfigs.WALDir)
 	fmt.Printf("currseg, lastLsn = %v,%v\n", currSegmentFile, lastLSN)
@@ -198,6 +199,55 @@ func (wal *WAL) rotateWalSegment(newLsn constants.LsnType) {
 	// wal.bufWriter.Reset(file) // could be another option
 	wal.currSegment = file
 	wal.currSegmentOffset = 0
+}
+
+func (wal *WAL) DeleteFlushedWalSegments(lastFlushedLsn uint64) {
+	_, err := os.Stat(wal.logDir)
+
+	if os.IsNotExist(err) {
+		err := os.MkdirAll(wal.logDir, 0755)
+		if err != nil {
+			fmt.Println(err)
+			panic(err)
+		}
+	}
+
+	dirEntries, err := filepath.Glob(filepath.Join(wal.logDir, segmentPrefix+"*"+segmentSuffix))
+	if err != nil {
+		panic(err)
+	}
+
+	if len(dirEntries) == 0 {
+		return
+	}
+
+	filenames := make([]string, len(dirEntries))
+	for i, name := range dirEntries {
+		filenames[i] = name
+	}
+
+	sort.Slice(filenames, func(i int, j int) bool {
+		return filenames[i] < filenames[j]
+	})
+
+	for i := 1; i < len(filenames); i++ {
+		if i == 0 {
+			continue
+		}
+
+		currFileLsn, err := parseSegmentStartLsn(filepath.Base(filenames[i]))
+		if err != nil {
+			continue
+		}
+
+		if currFileLsn < lastFlushedLsn {
+			err := os.Remove(filenames[i-1])
+			if err != nil {
+				// handle err
+			}
+		}
+	}
+
 }
 
 func (wal *WAL) syncWalBufferToDisk() {

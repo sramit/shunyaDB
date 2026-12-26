@@ -35,14 +35,14 @@ func testConfig(t *testing.T) {
 		SSTIndexCacheSizeByte:    1 << 20,
 		// deliberately tiny so every test keeps crossing file, block and level boundaries:
 		// ~one data block per SST, L1 limit 8 KB, each level 4x the previous
-		CompactionStrategy:               "level",
-		CompactionCleanIntervalMs:        5,
-		WriteBatchCoordinatorMaxInterval: 100_000,
-		MaxWriteBatchProcessingCount:     1024,
-		MaxWriteBatchProcessingBytes:     1 << 20,
-		L0FileThreshold:                  2,
-		LnSizeThresholdMultiplier:        4,
-		SSTableFlushThresholdByte:        4 << 10,
+		CompactionStrategy:           "level",
+		CompactionCleanIntervalMs:    5,
+		WALRmOldSegmentIntervalMs:    10,
+		MaxWriteBatchProcessingCount: 1024,
+		MaxWriteBatchProcessingBytes: 1 << 20,
+		L0FileThreshold:              2,
+		LnSizeThresholdMultiplier:    4,
+		SSTableFlushThresholdByte:    4 << 10,
 	}
 
 	for _, d := range []string{config.ShunyaConfigs.WALDir, config.ShunyaConfigs.DataDir, config.ShunyaConfigs.ManifestDir} {
@@ -72,7 +72,16 @@ func del(s *Storage, k []byte) constants.LsnType {
 // newTestStorage starts a storage on a fresh temp directory with the real picker.
 func newTestStorage(t *testing.T) *Storage {
 	t.Helper()
+	return newTestStorageWith(t, nil)
+}
+
+// newTestStorageWith lets a test adjust the config before the storage starts.
+func newTestStorageWith(t *testing.T, adjust func(c *config.ShunyaDBConfig)) *Storage {
+	t.Helper()
 	testConfig(t)
+	if adjust != nil {
+		adjust(config.ShunyaConfigs)
+	}
 	s, err := InitStorage()
 	if err != nil {
 		t.Fatal(err)

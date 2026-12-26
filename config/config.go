@@ -33,6 +33,7 @@ type ShunyaDBConfig struct {
 	CompactionCleanIntervalMs    int    `mapstructure:"compaction_clean_interval_ms"`
 	MaxWriteBatchProcessingCount int    `mapstructure:"max_write_batch_processing_count"`
 	MaxWriteBatchProcessingBytes int    `mapstructure:"max_write_batch_processing_bytes"`
+	WALRmOldSegmentIntervalMs    int    `mapstructure:"wal_rm_old_segment_interval_ms"`
 }
 
 func InitConfig() {

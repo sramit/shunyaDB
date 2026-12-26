@@ -26,3 +26,4 @@ compaction_queue_size: 5
 compaction_clean_interval_ms: 60000
 max_write_batch_processing_count: 10
 max_write_batch_processing_bytes: 4096
+wal_rm_old_segment_interval_ms: 30000

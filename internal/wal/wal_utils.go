@@ -131,11 +131,12 @@ func getCurrSegment(logDir string) (*os.File, uint64) {
 	})
 	lastFileName := filenames[len(filenames)-1]
 	fmt.Println(lastFileName)
-	file, err := os.OpenFile(filepath.Join(logDir, lastFileName), os.O_APPEND|os.O_WRONLY, 0644)
+	lastFilePath := filepath.Join(logDir, lastFileName)
+	lastLSN := getLastLogSequenceNumber(lastFilePath)
+	file, err := os.OpenFile(lastFilePath, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
 	if err != nil {
 		fmt.Println(err)
 	}
-	lastLSN := getLastLogSequenceNumber(file)
 
 	return file, lastLSN
 }
@@ -154,30 +155,38 @@ func parseSegmentStartLsn(filename string) (uint64, error) {
 	return strconv.ParseUint(filename[len(segmentPrefix):len(segmentPrefix)+16], 10, 64)
 }
 
-func getLastLogSequenceNumber(file *os.File) uint64 {
-	eofOffset, err := file.Seek(0, io.SeekEnd)
+func getLastLogSequenceNumber(path string) uint64 {
+	file, err := os.Open(path)
 	if err != nil {
-		fmt.Println(err)
-		//handle err
+		panic(err)
 	}
-	for step := int64(1); eofOffset-step >= 0; step++ {
-		currOffset := eofOffset - step
-		file.Seek(currOffset, io.SeekStart)
-		readBytes := make([]byte, 1)
-		file.Read(readBytes)
-		if readBytes[0] == '\n' && step != 1 {
-			file.Seek(currOffset+1, io.SeekStart)
+	defer file.Close()
+
+	lastLsn, err := parseSegmentStartLsn(filepath.Base(path))
+	if err != nil {
+		panic(err)
+	}
+	validEnd := int64(0)
+	for {
+		walEntry, err := readNextWalEntry(file)
+		if err != nil {
+			panic(err)
+		}
+		if walEntry == nil {
 			break
 		}
+		lastLsn = walEntry.lsn
+		if validEnd, err = file.Seek(0, io.SeekCurrent); err != nil {
+			panic(err)
+		}
 	}
-	lsnBytesBuf := make([]byte, 8)
-	_, err1 := file.Read(lsnBytesBuf)
-	if err1 != nil {
-		fmt.Println(err1)
-		//handle err
+
+	if info, err := file.Stat(); err == nil && info.Size() > validEnd {
+		if err := os.Truncate(path, validEnd); err != nil {
+			panic(err)
+		}
 	}
-	lsn := binary.LittleEndian.Uint64(lsnBytesBuf)
-	return lsn
+	return lastLsn
 }
 
 func getNewSegmentName(currLsn constants.LsnType) string {
