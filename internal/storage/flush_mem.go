@@ -33,8 +33,12 @@ func (storage *Storage) StartIdleFlushWorker(maxLifetime time.Duration) {
 				memToflush := storage.activeMem
 				storage.activeMem = storage.addMemTable()
 				storage.mu.Unlock()
-				// TODO: fix this, for correctness as well for high write throught when the writes are having mor vol than flushing SST
-				storage.flushQueue <- memToflush
+				select {
+				case <-storage.ctx.Done():
+					return
+				case storage.flushQueue <- memToflush:
+				}
+
 				continue
 			}
 			storage.mu.Unlock()
@@ -89,7 +93,13 @@ func (storage *Storage) FlushMemTable(memTable memtable.Memtable) {
 		newCompactionQ := append(slices.Clone(compactionQ), plan)
 		storage.compactionQPtr.Store(&newCompactionQ)
 		storage.manifest.appendMu.Unlock()
-		storage.compactionQueue <- plan
+		select {
+		case <-storage.ctx.Done():
+			sstable.Close()
+			return
+		case storage.compactionQueue <- plan:
+		}
+
 	} else {
 		storage.manifest.appendMu.Unlock()
 	}

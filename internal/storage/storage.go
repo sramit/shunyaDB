@@ -339,7 +339,12 @@ func (storage *Storage) checkMemTableForFreeze() {
 		memToflush := storage.activeMem
 		storage.activeMem = storage.addMemTable()
 		storage.mu.Unlock()
-		storage.flushQueue <- memToflush
+		select {
+		case <-storage.ctx.Done():
+			storage.mu.Lock()
+			return
+		case storage.flushQueue <- memToflush:
+		}
 		storage.mu.Lock()
 	}
 }
