@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 
 	"github.com/ssg2526/shunya/config"
+	constants "github.com/ssg2526/shunya/internal/constants"
 	"github.com/ssg2526/shunya/internal/storage"
 )
 
@@ -16,12 +18,15 @@ const (
 	GET Command = iota
 	SET
 	DEL
+	RANGE
 )
 
 type CommandData struct {
 	op     uint16
 	key    []byte
+	endKey []byte
 	value  []byte
+	limit  int
 	params []byte
 }
 
@@ -32,12 +37,13 @@ func Start() {
 		fmt.Println("error while initializing storage")
 		panic("couldn't initialize storage")
 	}
-	ln, err := net.Listen("tcp", ":4242")
+	addr := net.JoinHostPort(config.ShunyaConfigs.Host, strconv.Itoa(config.ShunyaConfigs.Port))
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		fmt.Println("error while starting the Shunya server")
 		return
 	}
-	fmt.Println("Shunya server started at 4242")
+	fmt.Println("Shunya server started at", addr)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -73,8 +79,11 @@ func handleConnection(conn net.Conn, storageEngine *storage.Storage) {
 		// lsn = storageEngine.AppendToWal(storage.EncodeWalCommand(entryType, commandData.key, commandData.value))
 		// }
 
-		returnVal, _ := executeCommand(commandData, storageEngine)
-		_, errWrite := conn.Write([]byte(returnVal))
+		returnVal, err := executeCommand(commandData, storageEngine)
+		if err != nil {
+			returnVal = []byte("ERR " + err.Error())
+		}
+		_, errWrite := conn.Write(returnVal)
 		if errWrite != nil {
 			fmt.Print("error while sending ack")
 		}
@@ -125,6 +134,26 @@ func parseAndValidateCommand(inputBytes []byte) (*CommandData, error) {
 			params: nil,
 		}, nil
 
+	case "range":
+		if len(byteSplitParts) != 3 && len(byteSplitParts) != 4 {
+			return nil, errors.New("invalid range command")
+		}
+		limit, err := strconv.Atoi(string(byteSplitParts[len(byteSplitParts)-1]))
+		if err != nil || limit <= 0 {
+			return nil, errors.New("invalid range limit")
+		}
+		var endKey []byte
+		if len(byteSplitParts) == 4 {
+			endKey = byteSplitParts[2]
+		}
+
+		return &CommandData{
+			op:     uint16(RANGE),
+			key:    byteSplitParts[1],
+			endKey: endKey,
+			limit:  limit,
+		}, nil
+
 	default:
 		return nil, errors.New("unknown command")
 	}
@@ -132,11 +161,44 @@ func parseAndValidateCommand(inputBytes []byte) (*CommandData, error) {
 
 func executeCommand(commandData *CommandData, storage *storage.Storage) ([]byte, error) {
 	if commandData.op == uint16(GET) {
-		return storage.Get(commandData.key)
+		value, err := storage.Get(commandData.key)
+		if err != nil {
+			return nil, err
+		}
+		if value == nil {
+			return []byte("(nil)"), nil
+		}
+		return value, nil
 	} else if commandData.op == uint16(SET) {
 		return []byte("OK"), storage.Put(commandData.key, commandData.value)
 	} else if commandData.op == uint16(DEL) {
 		return []byte("OK"), storage.Del(commandData.key)
+	} else if commandData.op == uint16(RANGE) {
+		resp := storage.Range(commandData.key, commandData.endKey, commandData.limit)
+		if resp.Err != nil {
+			return nil, resp.Err
+		}
+		return encodeRangeResponse(resp), nil
 	}
 	return []byte("Failed"), nil
+}
+
+// encodeRangeResponse writes one "key value" line per entry, then "NEXT <key>" with
+// the start key for the next page, or "END" when there is nothing after this page.
+func encodeRangeResponse(resp constants.RangeResponse) []byte {
+	var out bytes.Buffer
+	for _, d := range resp.Data {
+		out.Write(d.Key)
+		out.WriteByte(' ')
+		out.Write(d.Value)
+		out.WriteByte('\n')
+	}
+	if resp.ContinuationToken != nil {
+		out.WriteString("NEXT ")
+		out.Write(resp.ContinuationToken.Key)
+		out.WriteByte('\n')
+	} else {
+		out.WriteString("END\n")
+	}
+	return out.Bytes()
 }

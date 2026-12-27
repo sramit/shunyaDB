@@ -57,10 +57,13 @@ func (wc *WriteCooridinator) run() {
 }
 
 func (wc *WriteCooridinator) commitBatch(batch []*writeReq) {
-	// TODO: later you can try using the same buffer to pass on to avoid allocating memory for wal ops
-	lsnBatch := wc.storage.appendToWal(EncodeWalCommandBatch(batch))
+	encodedWalCommandBatch := EncodeWalCommandBatch(batch)
+	lsnBatch := wc.storage.appendToWal(encodedWalCommandBatch)
 	for i, lsn := range lsnBatch {
-		wc.storage.applyToMemtable(batch[i].op, batch[i].key, batch[i].value, lsn)
+		// Using wal references of the command for memtable hence zero copy after wall allocation.
+		// memtable refer to the same objects. can further be reduced to just 1 allocation (marshal can avoid copying again)
+		op, key, value := DecodeWalCommand(encodedWalCommandBatch[i])
+		wc.storage.applyToMemtable(op, key, value, lsn)
 		wc.storage.visibleLsn.Store(uint64(lsn))
 		batch[i].done <- nil
 	}

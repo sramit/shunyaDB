@@ -34,6 +34,7 @@ type ShunyaDBConfig struct {
 	MaxWriteBatchProcessingCount int    `mapstructure:"max_write_batch_processing_count"`
 	MaxWriteBatchProcessingBytes int    `mapstructure:"max_write_batch_processing_bytes"`
 	WALRmOldSegmentIntervalMs    int    `mapstructure:"wal_rm_old_segment_interval_ms"`
+	MemTableFlushSizeByte        int    `mapstructure:"memtable_flush_size_bytes"`
 }
 
 func InitConfig() {

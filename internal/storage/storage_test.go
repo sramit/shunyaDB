@@ -38,6 +38,7 @@ func testConfig(t *testing.T) {
 		CompactionStrategy:           "level",
 		CompactionCleanIntervalMs:    5,
 		WALRmOldSegmentIntervalMs:    10,
+		MemTableFlushSizeByte:        417792,
 		MaxWriteBatchProcessingCount: 1024,
 		MaxWriteBatchProcessingBytes: 1 << 20,
 		L0FileThreshold:              2,
@@ -174,5 +175,27 @@ func TestRandomOpsAgainstModel(t *testing.T) {
 	}
 	for i := 0; i < numKeys; i++ {
 		check(fmt.Sprintf("key-%05d", i))
+	}
+}
+
+// The engine must not keep the caller's key and value slices: reusing one buffer
+// for every Put, as a server reading requests does, must not change stored data.
+func TestPutDoesNotKeepCallerBuffers(t *testing.T) {
+	s := newTestStorage(t)
+
+	buf := make([]byte, 0, 64)
+	for i := range 100 {
+		buf = fmt.Appendf(buf[:0], "key-%03d", i)
+		key := buf[:len(buf)]
+		buf = fmt.Appendf(buf, "val-%03d", i)
+		value := buf[len(key):]
+		if err := s.Put(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 100 {
+		if got, want := get(t, s, fmt.Appendf(nil, "key-%03d", i)), fmt.Appendf(nil, "val-%03d", i); !bytes.Equal(got, want) {
+			t.Fatalf("Get(key-%03d) = %q, want %q", i, got, want)
+		}
 	}
 }

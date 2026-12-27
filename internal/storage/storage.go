@@ -36,6 +36,7 @@ type Storage struct {
 	compactionQueue       chan *compaction.Plan
 	compactionCleanTicker *time.Ticker
 	dataDir               string
+	memtableFlushSize     int
 	ctx                   context.Context
 	cancel                context.CancelFunc
 }
@@ -46,10 +47,6 @@ type writeReq struct {
 	value []byte
 	done  chan error
 }
-
-const (
-	MEM_TABLE_FLUSH_SIZE = 417792 //67108864 //
-)
 
 func (storage *Storage) appendToWal(commandsData [][]byte) []constants.LsnType {
 	return storage.wal.AppendToWal(commandsData)
@@ -99,6 +96,7 @@ func InitStorage() (*Storage, error) {
 		compactionQueue:       make(chan *compaction.Plan, config.ShunyaConfigs.CompactionQueueSize),
 		compactionCleanTicker: time.NewTicker(time.Duration(config.ShunyaConfigs.CompactionCleanIntervalMs) * time.Millisecond),
 		dataDir:               config.ShunyaConfigs.DataDir,
+		memtableFlushSize:     config.ShunyaConfigs.MemTableFlushSizeByte,
 		picker:                picker,
 		ctx:                   ctx,
 		cancel:                cancel,
@@ -334,7 +332,7 @@ func (storage *Storage) applyToMemtable(op constants.EntryType, key, value []byt
 }
 
 func (storage *Storage) checkMemTableForFreeze() {
-	if storage.activeMem.Size() > MEM_TABLE_FLUSH_SIZE {
+	if storage.activeMem.Size() > storage.memtableFlushSize {
 		storage.activeMem.Freeze()
 		memToflush := storage.activeMem
 		storage.activeMem = storage.addMemTable()

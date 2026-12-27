@@ -6,11 +6,16 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
+
+	"github.com/ssg2526/shunya/config"
 )
 
 func Start() {
 
-	raddr, _ := net.ResolveTCPAddr("tcp", "localhost:4242")
+	config.InitConfig()
+	addr := net.JoinHostPort(config.ShunyaConfigs.Host, strconv.Itoa(config.ShunyaConfigs.Port))
+	raddr, _ := net.ResolveTCPAddr("tcp", addr)
 	conn, err := net.DialTCP("tcp", nil, raddr)
 	if err != nil {
 		fmt.Println("error connecting to server", err)

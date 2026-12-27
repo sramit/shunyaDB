@@ -41,6 +41,7 @@ func benchStorage(b *testing.B, walSegment, sstTarget int, fsync ...bool) *Stora
 		CompactionStrategy:           "level",
 		CompactionCleanIntervalMs:    60_000,
 		WALRmOldSegmentIntervalMs:    60_000,
+		MemTableFlushSizeByte:        max(sstTarget, 417792),
 		MaxWriteBatchProcessingCount: 1024,
 		MaxWriteBatchProcessingBytes: 1 << 20,
 		L0FileThreshold:              4,
