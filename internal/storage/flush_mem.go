@@ -1,7 +1,7 @@
 package storage
 
 import (
-	"fmt"
+	"log/slog"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -17,7 +17,7 @@ func (storage *Storage) StartFlushLoop() {
 		case <-storage.ctx.Done():
 			return
 		case memtable := <-storage.flushQueue:
-			fmt.Printf("Flushing mem\n")
+			slog.Info("Flushing mem")
 			storage.FlushMemTable(memtable)
 		}
 	}
@@ -78,7 +78,7 @@ func (storage *Storage) FlushMemTable(memTable memtable.Memtable) {
 	//TODO: rotate manifest on size full
 	err := storage.manifest.AppendToManifest(&ManifestEntry{manifestOps: manifestOps, maxLsn: manifestOps[0].maxLsn})
 	if err != nil {
-		fmt.Println("append to manifest err", err)
+		slog.Error("append to manifest err", "err", err)
 	}
 
 	if storage.ctx.Err() != nil {

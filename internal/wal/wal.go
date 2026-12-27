@@ -3,8 +3,8 @@ package wal
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,14 +46,14 @@ type WAL_Entry struct {
 }
 
 func InitWal(maxFlushedLsn constants.LsnType) *WAL {
-	fmt.Println(config.ShunyaConfigs.WALDir)
+	slog.Info("wal directory", "waldir", config.ShunyaConfigs.WALDir)
 	currSegmentFile, lastLSN := getCurrSegment(config.ShunyaConfigs.WALDir)
-	fmt.Printf("currseg, lastLsn = %v,%v\n", currSegmentFile, lastLSN)
 	bufWriter := bufio.NewWriterSize(currSegmentFile, config.ShunyaConfigs.WALWriteBufferSize)
 	currSegmentOffset, err := currSegmentFile.Seek(0, io.SeekEnd)
 	ctx, cancel := context.WithCancel(context.Background())
 	if err != nil {
-		fmt.Println(err)
+		slog.Error("curr segment seek failed", "err", err)
+		panic("curr segment seek failed")
 	}
 
 	wal := &WAL{
@@ -87,7 +87,7 @@ func (wal *WAL) AdvanceLsnTo(lsn constants.LsnType) {
 	}
 }
 
-func (wal *WAL) AppendToWal(commandDataBatch [][]byte) []constants.LsnType {
+func (wal *WAL) AppendToWal(commandDataBatch [][]byte) ([]constants.LsnType, error) {
 
 	byteDataWalEntry, newLsns := wal.marshalWalEntry(commandDataBatch)
 
@@ -96,19 +96,23 @@ func (wal *WAL) AppendToWal(commandDataBatch [][]byte) []constants.LsnType {
 		defer wal.mu.Unlock()
 	}
 
-	wal.rotateWalSegmentIfRequired(len(byteDataWalEntry), newLsns[len(newLsns)-1])
+	if err := wal.rotateWalSegmentIfRequired(len(byteDataWalEntry), newLsns[len(newLsns)-1]); err != nil {
+		return nil, err
+	}
 	if _, err := wal.bufWriter.Write(byteDataWalEntry); err != nil {
-		if err != nil {
-			// fmt.Println(err)
-		}
-		// handle err
+		slog.Error("failed writing to wal buffer", "err", err)
+		return nil, err
 	}
 	if wal.shouldFsync {
-		wal.bufWriter.Flush()
-		wal.currSegment.Sync()
+		if err := wal.bufWriter.Flush(); err != nil {
+			return nil, err
+		}
+		if err := wal.currSegment.Sync(); err != nil {
+			return nil, err
+		}
 	}
 	wal.currSegmentOffset += len(byteDataWalEntry)
-	return newLsns
+	return newLsns, nil
 }
 
 func (wal *WAL) ReplayWal(sinceLsn constants.LsnType, apply func(lsn constants.LsnType, data []byte) error) error {
@@ -170,35 +174,40 @@ func (wal *WAL) replaySegment(path string, sinceLsn constants.LsnType, apply fun
 	}
 }
 
-func (wal *WAL) rotateWalSegmentIfRequired(size int, newLsn constants.LsnType) {
+func (wal *WAL) rotateWalSegmentIfRequired(size int, newLsn constants.LsnType) error {
 	if wal.maxSegmentSize-wal.currSegmentOffset < size {
-		wal.rotateWalSegment(newLsn)
+		return wal.rotateWalSegment(newLsn)
 	}
+	return nil
 }
 
-func (wal *WAL) rotateWalSegment(newLsn constants.LsnType) {
+func (wal *WAL) rotateWalSegment(newLsn constants.LsnType) error {
 	if wal.bufWriter != nil {
 		if err := wal.bufWriter.Flush(); err != nil {
-			fmt.Println("flush error:", err)
+			slog.Error("flush error:", "err", err)
+			return err
 		}
 	}
 
 	if wal.currSegment != nil {
 		if errClose := wal.currSegment.Close(); errClose != nil {
-			fmt.Println("closing segment err", errClose)
+			slog.Error("closing segment err", "err", errClose)
+			return errClose
 		}
 	}
 
 	newSegmentFile := getNewSegmentName(newLsn)
 	file, err := os.OpenFile(filepath.Join(wal.logDir, newSegmentFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {
-		fmt.Println("open new segment file err", err)
+		slog.Error("open new segment file err", "err", err)
+		return err
 	}
 
 	wal.bufWriter = bufio.NewWriterSize(file, config.ShunyaConfigs.WALWriteBufferSize)
 	// wal.bufWriter.Reset(file) // could be another option
 	wal.currSegment = file
 	wal.currSegmentOffset = 0
+	return nil
 }
 
 func (wal *WAL) DeleteFlushedWalSegments(lastFlushedLsn uint64) {
@@ -207,7 +216,7 @@ func (wal *WAL) DeleteFlushedWalSegments(lastFlushedLsn uint64) {
 	if os.IsNotExist(err) {
 		err := os.MkdirAll(wal.logDir, 0755)
 		if err != nil {
-			fmt.Println(err)
+			slog.Error("failed creating dir", "err", err)
 			panic(err)
 		}
 	}
@@ -258,8 +267,7 @@ func (wal *WAL) syncWalBufferToDisk() {
 			err := wal.bufWriter.Flush()
 			wal.mu.Unlock()
 			if err != nil {
-				fmt.Println(err)
-				//handle err
+				slog.Error("Error flushing wal buffer", "err", err)
 			}
 		case <-wal.ctx.Done():
 			return

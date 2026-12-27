@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/maypok86/otter/v2"
 	constants "github.com/ssg2526/shunya/internal/constants"
@@ -162,7 +163,6 @@ func (it *SSTableIterator) First() {
 
 // loads the data block pointed to by the given index entry, via the block cache
 func (it *SSTableIterator) loadBlockAt(indexEntryPos int32) (*SSTBlock, error) {
-	// fmt.Printf("%d loading index entry pos\n", indexEntryPos)
 	indexEntry := it.sstIndex.IndexEntries[indexEntryPos]
 	blockCacheKey := BlockCacheKey{
 		sstFileNum:  it.sstFileNum,
@@ -250,7 +250,7 @@ func (it *SSTableIterator) loadSstableIndex() error {
 		otter.LoaderFunc[uint64, *SSTIndex](it.sstIndexLoader))
 
 	if err != nil {
-		fmt.Printf("unable to load sstable index %s\n", err)
+		slog.Error("unable to load sstable index", "err", err)
 		return err
 	}
 	it.sstIndex = sstIndex

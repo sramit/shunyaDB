@@ -144,11 +144,11 @@ func TestRandomOpsAgainstModel(t *testing.T) {
 		got := get(t, s, []byte(k))
 		want, ok := validMap[k]
 		if !ok && got != nil {
-			fmt.Printf("countR: %d, countW: %d, countD: %d, countRR: %d\n", countPassR, countPassW, countPassD, countRR)
+			t.Logf("reads: %d, writes: %d, deletes: %d, reads that found a value: %d", countPassR, countPassW, countPassD, countRR)
 			t.Fatalf("key %q: want not found, got %q (seed=%d)", k, got, seed)
 		}
 		if ok && !bytes.Equal(got, want) {
-			fmt.Printf("countR: %d, countW: %d, countD: %d\n", countPassR, countPassW, countPassD)
+			t.Logf("reads: %d, writes: %d, deletes: %d", countPassR, countPassW, countPassD)
 			t.Fatalf("key %q: want %q, got %q (seed=%d)", k, want, got, seed)
 		}
 		if len(got) != 0 {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"slices"
@@ -32,7 +33,7 @@ func (storage *Storage) StartCompactionCleanerWorker() {
 				for _, staleSstNum := range manPtr.staleSstFileList {
 					err := os.Remove(path.Join(storage.dataDir, fmt.Sprintf("%016d", staleSstNum)+".sst"))
 					if err != nil {
-						fmt.Printf("couldn't delete sstable %d", staleSstNum)
+						slog.Error("couldn't delete sstable ", "sstableNum", staleSstNum, "err", err)
 						tmpHead.Next = manPtr
 						tmpHead = manPtr
 					}

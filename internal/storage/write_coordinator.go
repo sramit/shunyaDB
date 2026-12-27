@@ -58,7 +58,13 @@ func (wc *WriteCooridinator) run() {
 
 func (wc *WriteCooridinator) commitBatch(batch []*writeReq) {
 	encodedWalCommandBatch := EncodeWalCommandBatch(batch)
-	lsnBatch := wc.storage.appendToWal(encodedWalCommandBatch)
+	lsnBatch, err := wc.storage.appendToWal(encodedWalCommandBatch)
+	if err != nil {
+		for _, req := range batch {
+			req.done <- err
+		}
+		return
+	}
 	for i, lsn := range lsnBatch {
 		// Using wal references of the command for memtable hence zero copy after wall allocation.
 		// memtable refer to the same objects. can further be reduced to just 1 allocation (marshal can avoid copying again)

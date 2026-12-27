@@ -48,7 +48,7 @@ type writeReq struct {
 	done  chan error
 }
 
-func (storage *Storage) appendToWal(commandsData [][]byte) []constants.LsnType {
+func (storage *Storage) appendToWal(commandsData [][]byte) ([]constants.LsnType, error) {
 	return storage.wal.AppendToWal(commandsData)
 }
 

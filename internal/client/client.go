@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"strconv"
@@ -18,7 +19,7 @@ func Start() {
 	raddr, _ := net.ResolveTCPAddr("tcp", addr)
 	conn, err := net.DialTCP("tcp", nil, raddr)
 	if err != nil {
-		fmt.Println("error connecting to server", err)
+		slog.Error("error connecting to server", "err", err)
 	}
 	handleConnection(conn)
 }

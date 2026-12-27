@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc64"
+	"log/slog"
 	"math"
 	"os"
 	"path"
@@ -102,7 +103,7 @@ type FlushResult struct {
 func OpenSSTable(fileNum uint64) *SSTable {
 	sstFile, err := os.OpenFile(path.Join(config.ShunyaConfigs.DataDir, fmt.Sprintf("%016d", fileNum)+".sst"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		fmt.Println("open new sstable file err", err)
+		slog.Error("open new sstable file err", "err", err)
 	}
 	sstable := &SSTable{
 		sstFile:    sstFile,
@@ -116,7 +117,7 @@ func OpenSSTable(fileNum uint64) *SSTable {
 func OpenSSTableRead(fileNum uint64) (*SSTableRead, error) {
 	sstFile, err := os.OpenFile(path.Join(config.ShunyaConfigs.DataDir, fmt.Sprintf("%016d", fileNum)+".sst"), os.O_RDONLY, 0444)
 	if err != nil {
-		fmt.Println("open new sstable file err", err)
+		slog.Error("open new sstable file err", "err", err)
 		return &SSTableRead{}, err
 	}
 
@@ -390,6 +391,6 @@ func onSstOpenFileCacheEvict(ssTableRead *SSTableRead) {
 func (sstableRead *SSTableRead) CloseSST() {
 	err := sstableRead.SstFile.Close()
 	if err != nil {
-		fmt.Println("error closing sst file for sstableRead: " + sstableRead.SstFile.Name())
+		slog.Error("error closing sst file for sstableRead ", "sstFile", sstableRead.SstFile.Name(), "err", err)
 	}
 }

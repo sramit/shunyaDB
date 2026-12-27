@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -103,7 +104,7 @@ func getCurrSegment(logDir string) (*os.File, uint64) {
 	if os.IsNotExist(err) {
 		err := os.MkdirAll(logDir, 0755)
 		if err != nil {
-			fmt.Println(err)
+			slog.Error("failed creating log dir", "err", err)
 			panic(err)
 		}
 	}
@@ -116,7 +117,7 @@ func getCurrSegment(logDir string) (*os.File, uint64) {
 		filename := getNewSegmentName(0)
 		file, err := os.OpenFile(filepath.Join(logDir, filename), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
-			fmt.Println(err)
+			slog.Error("failed opening new wal segment file", "filename", filename, "err", err)
 		}
 		return file, 0
 	}
@@ -130,12 +131,11 @@ func getCurrSegment(logDir string) (*os.File, uint64) {
 		return filenames[i] < filenames[j]
 	})
 	lastFileName := filenames[len(filenames)-1]
-	fmt.Println(lastFileName)
 	lastFilePath := filepath.Join(logDir, lastFileName)
 	lastLSN := getLastLogSequenceNumber(lastFilePath)
 	file, err := os.OpenFile(lastFilePath, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
 	if err != nil {
-		fmt.Println(err)
+		slog.Error("failed opening new wal segment file", "filename", lastFileName, "err", err)
 	}
 
 	return file, lastLSN

@@ -3,7 +3,7 @@ package server
 import (
 	"bytes"
 	"errors"
-	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 
@@ -34,20 +34,20 @@ func Start() {
 	config.InitConfig()
 	storageEngine, err := storage.InitStorage()
 	if err != nil {
-		fmt.Println("error while initializing storage")
+		slog.Error("error while initializing storage", "err", err)
 		panic("couldn't initialize storage")
 	}
 	addr := net.JoinHostPort(config.ShunyaConfigs.Host, strconv.Itoa(config.ShunyaConfigs.Port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		fmt.Println("error while starting the Shunya server")
+		slog.Error("error while starting the Shunya server", "err", err)
 		return
 	}
-	fmt.Println("Shunya server started at", addr)
+	slog.Info("Shunya server started at", "addr", addr)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			fmt.Printf("error while accepting connection")
+			slog.Error("error while accepting connection", "err", err)
 			continue
 		}
 		go handleConnection(conn, storageEngine)
@@ -61,23 +61,14 @@ func handleConnection(conn net.Conn, storageEngine *storage.Storage) {
 	for {
 		bytesRed, err := conn.Read(buff)
 		if err != nil {
-			fmt.Println("read error:", err)
+			slog.Error("read error:", "err", err)
 			break
 		}
-		fmt.Printf("recvd: %s\n", buff[:bytesRed])
 		commandData, err := parseAndValidateCommand(buff[:bytesRed])
 		if err != nil {
 			conn.Write([]byte("command failed"))
 			continue
 		}
-		// var lsn constants.LsnType
-		// if commandData.op != uint16(GET) {
-		// 	entryType := constants.PutEntry
-		// 	if commandData.op == uint16(DEL) {
-		// 		entryType = constants.DelEntry
-		// 	}
-		// lsn = storageEngine.AppendToWal(storage.EncodeWalCommand(entryType, commandData.key, commandData.value))
-		// }
 
 		returnVal, err := executeCommand(commandData, storageEngine)
 		if err != nil {
@@ -85,7 +76,7 @@ func handleConnection(conn net.Conn, storageEngine *storage.Storage) {
 		}
 		_, errWrite := conn.Write(returnVal)
 		if errWrite != nil {
-			fmt.Print("error while sending ack")
+			slog.Error("error while sending ack", "err", errWrite)
 		}
 	}
 }
@@ -183,8 +174,6 @@ func executeCommand(commandData *CommandData, storage *storage.Storage) ([]byte,
 	return []byte("Failed"), nil
 }
 
-// encodeRangeResponse writes one "key value" line per entry, then "NEXT <key>" with
-// the start key for the next page, or "END" when there is nothing after this page.
 func encodeRangeResponse(resp constants.RangeResponse) []byte {
 	var out bytes.Buffer
 	for _, d := range resp.Data {

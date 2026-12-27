@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/crc64"
 	"io"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -365,13 +366,13 @@ func getCurrentManifest(manifestDir string) (*os.File, uint64, int) {
 		manFilename := fmt.Sprintf("%016d", fileNum) + "_" + MANIFEST_FILE_SUFFIX
 		manifestFile, err := os.OpenFile(filepath.Join(manifestDir, manFilename), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
 		if err != nil {
-			fmt.Println("open new manifest file err", err)
+			slog.Error("open new manifest file err", "err", err)
 		}
 		fileNumBytes := make([]byte, 8)
 		binary.LittleEndian.PutUint64(fileNumBytes, fileNum)
 		currfile_err := os.WriteFile(filepath.Join(manifestDir, CURRENT_POINTER_FILE), fileNumBytes, 0644)
 		if currfile_err != nil {
-			fmt.Println("open new man curret pointer file err", currfile_err)
+			slog.Error("open new man curret pointer file err", "err", currfile_err)
 		}
 		return manifestFile, fileNum, 0
 	}
@@ -379,7 +380,7 @@ func getCurrentManifest(manifestDir string) (*os.File, uint64, int) {
 	manFileName := fmt.Sprintf("%016d", manifestNum) + "_" + MANIFEST_FILE_SUFFIX
 	manifestFile, err := os.OpenFile(filepath.Join(manifestDir, manFileName), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
 	if err != nil {
-		fmt.Println("open new manifest file err", err)
+		slog.Error("open new manifest file err", "err", err)
 	}
 	info, _ := manifestFile.Stat()
 	return manifestFile, manifestNum, int(info.Size())
@@ -390,15 +391,15 @@ func getCurrentManifestNumFromCurrent(manifestDir string) (uint64, error) {
 	currPtrFilename := filepath.Join(manifestDir, CURRENT_POINTER_FILE)
 
 	if _, err := os.Stat(currPtrFilename); errors.Is(err, os.ErrNotExist) {
-		fmt.Println("Curr Pointer File does not exist")
+		slog.Error("Curr Pointer File does not exist", "filename", currPtrFilename, "err", err)
 		return 0, err
 	} else if err != nil {
-		fmt.Printf("Error checking file: %v\n", err)
+		slog.Error("Error checking file", "err", err)
 		return 0, err
 	}
 	manFileNumStr, err := os.ReadFile(currPtrFilename)
 	if err != nil {
-		fmt.Println("Curr Pointer File read error", err)
+		slog.Error("Curr Pointer File read error", "filename", manFileNumStr, "err", err)
 	}
 
 	return binary.LittleEndian.Uint64(manFileNumStr), nil
