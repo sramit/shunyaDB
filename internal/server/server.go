@@ -132,13 +132,11 @@ func parseAndValidateCommand(inputBytes []byte) (*CommandData, error) {
 
 func executeCommand(commandData *CommandData, storage *storage.Storage) ([]byte, error) {
 	if commandData.op == uint16(GET) {
-		return storage.Get(commandData.key), nil
+		return storage.Get(commandData.key)
 	} else if commandData.op == uint16(SET) {
-		storage.Put(commandData.key, commandData.value)
-		return []byte("OK"), nil
+		return []byte("OK"), storage.Put(commandData.key, commandData.value)
 	} else if commandData.op == uint16(DEL) {
-		storage.Del(commandData.key)
-		return []byte("OK"), nil
+		return []byte("OK"), storage.Del(commandData.key)
 	}
 	return []byte("Failed"), nil
 }

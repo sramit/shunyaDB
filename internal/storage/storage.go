@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 
 type Storage struct {
 	mu                    sync.Mutex
+	bg                    sync.WaitGroup
 	mtQPtr                atomic.Pointer[[]memtable.Memtable]
 	activeMem             memtable.Memtable
 	flushQueue            chan memtable.Memtable
@@ -103,21 +105,24 @@ func InitStorage() (*Storage, error) {
 	}
 	initialMtQ := []memtable.Memtable{memtableObj}
 	storage.mtQPtr.Store(&initialMtQ)
+	idleFlusIntervalMs := config.ShunyaConfigs.IdleFlushIntervalMs
 
 	emptyCompactionQptr := []*compaction.Plan{}
 	storage.compactionQPtr.Store(&emptyCompactionQptr)
 
 	storage.writeCoordinator = InitCoordinator(storage)
 
-	storage.StartFlushLoop()
-	storage.StartCompactionLoop()
-	go storage.StartIdleFlushWorker(time.Duration(config.ShunyaConfigs.IdleFlushIntervalMs) * time.Millisecond)
-	go storage.StartCompactionCleanerWorker()
+	storage.bg.Go(storage.StartFlushLoop)
+	storage.bg.Go(storage.StartCompactionLoop)
+	storage.bg.Go(func() {
+		storage.StartIdleFlushWorker(time.Duration(idleFlusIntervalMs) * time.Millisecond)
+	})
+	storage.bg.Go(storage.StartCompactionCleanerWorker)
 
 	if err := storage.RestoreData(); err != nil {
 		return nil, err
 	}
-	go storage.StartRmOldWalSegFileTimer()
+	storage.bg.Go(storage.StartRmOldWalSegFileTimer)
 
 	return storage, nil
 }
@@ -169,13 +174,13 @@ func (storage *Storage) addMemTable() memtable.Memtable {
 	return memtableObj
 }
 
-func (storage *Storage) Get(key []byte) []byte {
+func (storage *Storage) Get(key []byte) ([]byte, error) {
 	lsn := constants.LsnType(storage.visibleLsn.Load())
 	curMtQ := *storage.mtQPtr.Load()
 	for i := len(curMtQ) - 1; i >= 0; i-- {
 		data, lookupResult := curMtQ[i].Get(key, lsn)
 		if lookupResult != constants.KeyNotFound {
-			return data
+			return data, nil
 		}
 	}
 
@@ -197,16 +202,20 @@ func (storage *Storage) Get(key []byte) []byte {
 
 			sstIterator.SeekGE(key, lsn)
 
+			if sstIterator.Error() != nil {
+				return nil, sstIterator.Error()
+			}
+
 			if sstIterator.Valid() {
 				if sstIterator.Key().EntryType == constants.DelEntry {
-					return nil
+					return nil, nil
 				}
-				return sstIterator.Value()
+				return sstIterator.Value(), nil
 			}
 		}
 	}
 
-	return nil
+	return nil, nil
 }
 
 func (storage *Storage) Range(startKey []byte, endKey []byte, limit int) constants.RangeResponse {
@@ -238,16 +247,31 @@ func (storage *Storage) Range(startKey []byte, endKey []byte, limit int) constan
 	rangeData := make([]constants.RangeData, 0, 100)
 	vIt.SeekGE(startKey)
 
+	if vIt.Error() != nil {
+		return constants.RangeResponse{
+			Data:              rangeData,
+			ContinuationToken: nil,
+			Err:               vIt.Error(),
+		}
+	}
 	isValid := vIt.Valid()
 	for isValid && len(rangeData) < min(limit, 100) {
 		if endKey != nil && bytes.Compare(vIt.Key().Key, endKey) >= 0 {
 			return constants.RangeResponse{
 				Data:              rangeData,
 				ContinuationToken: nil,
+				Err:               vIt.Error(),
 			}
 		}
 		rangeData = append(rangeData, constants.RangeData{Key: vIt.Key().Key, Value: vIt.Value()})
 		vIt.Next()
+		if vIt.Error() != nil {
+			return constants.RangeResponse{
+				Data:              rangeData,
+				ContinuationToken: nil,
+				Err:               vIt.Error(),
+			}
+		}
 		isValid = vIt.Valid()
 	}
 
@@ -255,25 +279,46 @@ func (storage *Storage) Range(startKey []byte, endKey []byte, limit int) constan
 		return constants.RangeResponse{
 			Data:              rangeData,
 			ContinuationToken: nil,
+			Err:               vIt.Error(),
 		}
 	}
 
 	return constants.RangeResponse{
 		Data:              rangeData,
 		ContinuationToken: &constants.ContinuationToken{Key: vIt.Key().Key},
+		Err:               nil,
 	}
 }
 
 func (storage *Storage) Put(key []byte, value []byte) error {
 	req := &writeReq{op: constants.PutEntry, key: key, value: value, done: make(chan error, 1)}
-	storage.writeCoordinator.reqQ <- req
-	return <-req.done
+	select {
+	case <-storage.ctx.Done():
+		return errors.New("Engine Closed, not accepting writes")
+	case storage.writeCoordinator.reqQ <- req:
+		select {
+		case <-storage.ctx.Done():
+			return errors.New("Engine Closed, outcome is unknown")
+		case res := <-req.done:
+			return res
+		}
+
+	}
 }
 
 func (storage *Storage) Del(key []byte) error {
 	req := &writeReq{op: constants.DelEntry, key: key, value: nil, done: make(chan error, 1)}
-	storage.writeCoordinator.reqQ <- req
-	return <-req.done
+	select {
+	case <-storage.ctx.Done():
+		return errors.New("Engine Closed, not accepting writes")
+	case storage.writeCoordinator.reqQ <- req:
+		select {
+		case <-storage.ctx.Done():
+			return errors.New("Engine Closed, outcome is unknown")
+		case res := <-req.done:
+			return res
+		}
+	}
 }
 
 func (storage *Storage) applyToMemtable(op constants.EntryType, key, value []byte, lsn constants.LsnType) {
@@ -317,10 +362,8 @@ func (storage *Storage) buildIteratorForKey(level []sstable.SSTableMeta, startKe
 }
 
 func (storage *Storage) Close() {
-	// stop taking new writes and reads
-	// flush whatever memtables are there and cleanup the queues and channels
-	// if a flush triggers a compaction then don't do that compaction
-	storage.ctx.Done()
+	storage.cancel()
+	storage.bg.Wait()
 	storage.wal.Close()
 	storage.manifest.Close()
 }

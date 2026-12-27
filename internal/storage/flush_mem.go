@@ -12,12 +12,15 @@ import (
 )
 
 func (storage *Storage) StartFlushLoop() {
-	go func() {
-		for memTable := range storage.flushQueue {
+	for {
+		select {
+		case <-storage.ctx.Done():
+			return
+		case memtable := <-storage.flushQueue:
 			fmt.Printf("Flushing mem\n")
-			storage.FlushMemTable(memTable)
+			storage.FlushMemTable(memtable)
 		}
-	}()
+	}
 }
 
 func (storage *Storage) StartIdleFlushWorker(maxLifetime time.Duration) {
@@ -72,6 +75,10 @@ func (storage *Storage) FlushMemTable(memTable memtable.Memtable) {
 	err := storage.manifest.AppendToManifest(&ManifestEntry{manifestOps: manifestOps, maxLsn: manifestOps[0].maxLsn})
 	if err != nil {
 		fmt.Println("append to manifest err", err)
+	}
+
+	if storage.ctx.Err() != nil {
+		return
 	}
 
 	storage.manifest.appendMu.Lock()

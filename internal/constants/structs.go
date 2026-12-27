@@ -23,6 +23,7 @@ type RangeData struct {
 type RangeResponse struct {
 	Data              []RangeData
 	ContinuationToken *ContinuationToken
+	Err               error
 }
 
 func CompareInternalKey(a, b InternalKey) int {

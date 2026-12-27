@@ -480,5 +480,7 @@ func cleanupStaleSst(levels [][]sstable.SSTableMeta) {
 }
 
 func (manifest *Manifest) Close() {
-
+	manifest.bufWriter.Flush()
+	manifest.manifestFile.Sync()
+	manifest.manifestFile.Close()
 }

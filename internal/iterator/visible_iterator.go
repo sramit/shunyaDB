@@ -49,6 +49,10 @@ func (vIt *VisibleIterator) Value() []byte {
 	return vIt.inner.Value()
 }
 
+func (vIt *VisibleIterator) Error() error {
+	return vIt.inner.Error()
+}
+
 func (vIt *VisibleIterator) Close() {
 	if vIt != nil {
 		vIt.inner.Close()

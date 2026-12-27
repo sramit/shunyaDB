@@ -52,8 +52,9 @@ func (storage *Storage) StartCompactionCleanerWorker() {
 }
 
 func (storage *Storage) StartCompactionLoop() {
-	go func() {
-		for compactionPlan := range storage.compactionQueue {
+	for {
+		select {
+		case compactionPlan := <-storage.compactionQueue:
 			storage.RunCompaction(compactionPlan)
 			storage.manifest.appendMu.Lock()
 			compactionQ := *storage.compactionQPtr.Load()
@@ -72,8 +73,11 @@ func (storage *Storage) StartCompactionLoop() {
 			}
 			storage.compactionQPtr.Store(&compactionQPostRm)
 			storage.manifest.appendMu.Unlock()
+
+		case <-storage.ctx.Done():
+			return
 		}
-	}()
+	}
 }
 
 func newPicker(strategy constants.CompactionStrategy) (CompactionPicker, error) {
@@ -118,9 +122,14 @@ func (storage *Storage) RunCompaction(plan *compaction.Plan) {
 	}
 	prev := constants.InternalKey{Key: nil}
 
+	if mIt.Error() != nil {
+		mIt.Close()
+		return
+	}
+
 	var sst *sstable.SSTable
 
-	for mIt.Valid() {
+	for mIt.Valid() && mIt.Error() == nil {
 		if (prev.Key != nil && bytes.Equal(mIt.Key().Key, prev.Key)) ||
 			(mIt.Key().EntryType == constants.DelEntry && plan.DropTombstones) {
 			prev = mIt.Key()
@@ -144,6 +153,10 @@ func (storage *Storage) RunCompaction(plan *compaction.Plan) {
 		mIt.Next()
 	}
 
+	if mIt.Error() != nil {
+		mIt.Close()
+		return
+	}
 	mIt.Close()
 
 	if sst != nil {

@@ -62,6 +62,16 @@ func put(s *Storage, k, v []byte) constants.LsnType {
 	return constants.LsnType(s.visibleLsn.Load())
 }
 
+// get reads k and fails the test on a read error; only for the test goroutine.
+func get(t *testing.T, s *Storage, k []byte) []byte {
+	t.Helper()
+	v, err := s.Get(k)
+	if err != nil {
+		t.Fatalf("Get(%q): %v", k, err)
+	}
+	return v
+}
+
 func del(s *Storage, k []byte) constants.LsnType {
 	if err := s.Del(k); err != nil {
 		panic(err)
@@ -89,6 +99,9 @@ func newTestStorageWith(t *testing.T, adjust func(c *config.ShunyaDBConfig)) *St
 	// cleanups run in reverse order, so this runs before t.TempDir removes the files
 	// TODO: replace with t.Cleanup(s.Close) once Storage.Close exists
 	t.Cleanup(func() {
+		if s.ctx.Err() != nil {
+			return // the test closed it already
+		}
 		waitIdle(t, s)
 		// the cleaner deletes by file number under the global DataDir; stop it before
 		// the next test points DataDir somewhere else with the same file numbers
@@ -127,7 +140,7 @@ func TestRandomOpsAgainstModel(t *testing.T) {
 	countRR := 0
 
 	check := func(k string) {
-		got := s.Get([]byte(k))
+		got := get(t, s, []byte(k))
 		want, ok := validMap[k]
 		if !ok && got != nil {
 			fmt.Printf("countR: %d, countW: %d, countD: %d, countRR: %d\n", countPassR, countPassW, countPassD, countRR)

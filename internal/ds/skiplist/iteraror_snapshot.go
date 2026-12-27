@@ -11,6 +11,7 @@ type SkipListIterator struct {
 	head    *Node // to be checked if this is needed later
 	node    *Node
 	version *Version
+	err     error
 }
 
 func (skiplist *Skiplist) NewSkipListIterator() iterator.Iterator {
@@ -18,6 +19,7 @@ func (skiplist *Skiplist) NewSkipListIterator() iterator.Iterator {
 		head:    skiplist.head,
 		node:    skiplist.head,
 		version: nil,
+		err:     nil,
 	}
 }
 
@@ -94,6 +96,10 @@ func (it *SkipListIterator) Value() []byte {
 	}
 
 	return it.version.value
+}
+
+func (it *SkipListIterator) Error() error {
+	return it.err
 }
 
 func (it *SkipListIterator) Close() {

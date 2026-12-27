@@ -245,13 +245,22 @@ func TestReadersDuringCompactionAndCleanup(t *testing.T) {
 			for !stop.Load() {
 				if r.IntN(4) > 0 {
 					k := keys[r.IntN(len(keys))]
-					if got := s.Get([]byte(k)); !bytes.Equal(got, model[k]) {
+					got, err := s.Get([]byte(k))
+					if err != nil {
+						report("Get(%q) during compaction failed: %v", k, err)
+						continue
+					}
+					if !bytes.Equal(got, model[k]) {
 						report("Get(%q) during compaction = %.30q, want %.30q", k, got, model[k])
 					}
 					continue
 				}
 				i := r.IntN(len(keys))
 				resp := s.Range([]byte(keys[i]), nil, 50)
+				if resp.Err != nil {
+					report("range from %q during compaction failed: %v", keys[i], resp.Err)
+					continue
+				}
 				for j, d := range resp.Data {
 					if i+j >= len(keys) {
 						report("range from %q returned more keys than exist", keys[i])

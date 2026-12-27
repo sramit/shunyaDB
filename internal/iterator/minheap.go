@@ -16,13 +16,16 @@ func (itmh *MinHeap) Peek() Iterator {
 	return itmh.minheap[0]
 }
 
-func (itmh *MinHeap) GetMin() Iterator {
+func (itmh *MinHeap) GetMin() (Iterator, error) {
 	if itmh.Size <= 0 {
-		return nil
+		return nil, nil
 	}
 	minIterator := itmh.minheap[0]
 	if itmh.minheap[0].Valid() {
 		itmh.minheap[0].Next()
+		if itmh.minheap[0].Error() != nil {
+			return nil, itmh.minheap[0].Error()
+		}
 	}
 
 	if !itmh.minheap[0].Valid() {
@@ -30,7 +33,7 @@ func (itmh *MinHeap) GetMin() Iterator {
 		itmh.Size--
 	}
 	itmh.heapify(0)
-	return minIterator
+	return minIterator, nil
 }
 
 func NewMinHeapFromArray(iteratorArray []Iterator) *MinHeap {

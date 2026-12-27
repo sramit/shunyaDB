@@ -9,12 +9,14 @@ import (
 type MergeIterator struct {
 	minheap   *MinHeap
 	iterators []Iterator
+	err       error
 }
 
 func NewMergeIterator(iterators []Iterator) Iterator {
 
 	return &MergeIterator{
 		iterators: iterators,
+		err:       nil,
 	}
 }
 
@@ -36,6 +38,12 @@ func (mIt *MergeIterator) SeekGE(key []byte, lsn constants.LsnType) {
 	}
 
 	wg.Wait()
+	for _, it := range mIt.iterators {
+		if it.Error() != nil {
+			mIt.err = it.Error()
+			return
+		}
+	}
 	mIt.minheap = NewMinHeapFromArray(mIt.iterators)
 }
 
@@ -49,11 +57,20 @@ func (mIt *MergeIterator) First() {
 	}
 
 	wg.Wait()
+	for _, it := range mIt.iterators {
+		if it.Error() != nil {
+			mIt.err = it.Error()
+			return
+		}
+	}
 	mIt.minheap = NewMinHeapFromArray(mIt.iterators)
 }
 
 func (mIt *MergeIterator) Next() {
-	mIt.minheap.GetMin()
+	_, err := mIt.minheap.GetMin()
+	if err != nil {
+		mIt.err = err
+	}
 }
 
 func (mIt *MergeIterator) Key() constants.InternalKey {
@@ -62,6 +79,10 @@ func (mIt *MergeIterator) Key() constants.InternalKey {
 
 func (mIt *MergeIterator) Value() []byte {
 	return mIt.minheap.Peek().Value()
+}
+
+func (mIt *MergeIterator) Error() error {
+	return mIt.err
 }
 
 func (mIt *MergeIterator) Close() {

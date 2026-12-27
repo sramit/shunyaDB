@@ -2,6 +2,7 @@ package sstable
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/maypok86/otter/v2"
@@ -18,6 +19,7 @@ type SSTableIterator struct {
 	sstBlock      *SSTBlock
 	indexEntryPos int32
 	blockEntryPos int32
+	err           error
 	valid         bool
 	ctx           context.Context
 }
@@ -26,6 +28,7 @@ func NewIterator(ctx context.Context, sstFileNum uint64, cacheManager *CacheMana
 	sstableIterator := &SSTableIterator{
 		sstFileNum:   sstFileNum,
 		cacheManager: cacheManager,
+		err:          nil,
 		ctx:          ctx,
 		mode:         mode,
 	}
@@ -40,7 +43,11 @@ func (it *SSTableIterator) Valid() bool {
 func (it *SSTableIterator) SeekGE(key []byte, lsn constants.LsnType) {
 	it.valid = false
 	if it.sstIndex == nil {
-		it.loadSstableIndex()
+		err := it.loadSstableIndex()
+		if err != nil {
+			it.err = err
+			return
+		}
 	}
 
 	if it.mode == constants.Point {
@@ -59,7 +66,7 @@ func (it *SSTableIterator) SeekGE(key []byte, lsn constants.LsnType) {
 
 	sstBlock, err := it.loadBlockAt(it.indexEntryPos)
 	if err != nil {
-		// log error
+		it.err = err
 		return
 	}
 
@@ -68,6 +75,7 @@ func (it *SSTableIterator) SeekGE(key []byte, lsn constants.LsnType) {
 		if !ok && it.indexEntryPos+1 < int32(len(it.sstIndex.IndexEntries)) {
 			it.indexEntryPos += 1
 			if sstBlock, err = it.loadBlockAt(it.indexEntryPos); err != nil {
+				it.err = err
 				return
 			}
 			blockPos = 0
@@ -84,6 +92,7 @@ func (it *SSTableIterator) SeekGE(key []byte, lsn constants.LsnType) {
 		it.indexEntryPos += 1
 		sstBlock, err = it.loadBlockAt(it.indexEntryPos)
 		if err != nil {
+			it.err = err
 			return
 		}
 		blockPos, ok = sstBlock.Search(key, lsn)
@@ -119,7 +128,7 @@ func (it *SSTableIterator) Next() {
 
 	sstBlock, err := it.loadBlockAt(it.indexEntryPos)
 	if err != nil {
-		// log error
+		it.err = err
 		return
 	}
 
@@ -131,14 +140,18 @@ func (it *SSTableIterator) Next() {
 func (it *SSTableIterator) First() {
 	it.valid = false
 	if it.sstIndex == nil {
-		it.loadSstableIndex()
+		err := it.loadSstableIndex()
+		if err != nil {
+			it.err = err
+			return
+		}
 	}
 
 	it.indexEntryPos = 0
 
 	sstBlock, err := it.loadBlockAt(it.indexEntryPos)
 	if err != nil {
-		// log error
+		it.err = err
 		return
 	}
 
@@ -149,6 +162,7 @@ func (it *SSTableIterator) First() {
 
 // loads the data block pointed to by the given index entry, via the block cache
 func (it *SSTableIterator) loadBlockAt(indexEntryPos int32) (*SSTBlock, error) {
+	// fmt.Printf("%d loading index entry pos\n", indexEntryPos)
 	indexEntry := it.sstIndex.IndexEntries[indexEntryPos]
 	blockCacheKey := BlockCacheKey{
 		sstFileNum:  it.sstFileNum,
@@ -173,6 +187,10 @@ func (it *SSTableIterator) Value() []byte {
 	}
 	blockEntry := it.sstBlock.Entries[it.blockEntryPos]
 	return blockEntry.value
+}
+
+func (it *SSTableIterator) Error() error {
+	return it.err
 }
 
 func (it *SSTableIterator) Close() {
@@ -219,15 +237,22 @@ func (it *SSTableIterator) sstIndexLoader(ctx context.Context, sstFileNum uint64
 }
 
 func (it *SSTableIterator) sstReadFileLoader(ctx context.Context, sstFileNum uint64) (*SSTableRead, error) {
-	return OpenSSTableRead(sstFileNum)
+	select {
+	case <-ctx.Done():
+		return nil, errors.New("Context cancelled, not opening sstable file")
+	default:
+		return OpenSSTableRead(sstFileNum)
+	}
 }
 
-func (it *SSTableIterator) loadSstableIndex() {
+func (it *SSTableIterator) loadSstableIndex() error {
 	sstIndex, err := it.cacheManager.SstIndexCache.Get(it.ctx, it.sstFileNum,
 		otter.LoaderFunc[uint64, *SSTIndex](it.sstIndexLoader))
 
 	if err != nil {
-		fmt.Printf("unable to load sstable index %d", it.sstFileNum)
+		fmt.Printf("unable to load sstable index %s\n", err)
+		return err
 	}
 	it.sstIndex = sstIndex
+	return nil
 }

@@ -268,5 +268,10 @@ func (wal *WAL) syncWalBufferToDisk() {
 }
 
 func (wal *WAL) Close() {
-
+	wal.cancel()
+	wal.mu.Lock()
+	defer wal.mu.Unlock()
+	wal.bufWriter.Flush()
+	wal.currSegment.Sync()
+	wal.currSegment.Close()
 }

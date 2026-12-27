@@ -31,6 +31,9 @@ func scanAll(t *testing.T, s *Storage, start, end []byte, limit int, lsn constan
 	var all []constants.RangeData
 	for pages := 0; ; pages++ {
 		resp := s.Range(start, end, limit)
+		if resp.Err != nil {
+			t.Fatalf("Range(%q, %q): %v", start, end, resp.Err)
+		}
 		if len(resp.Data) > limit {
 			t.Fatalf("page has %d items, limit %d", len(resp.Data), limit)
 		}

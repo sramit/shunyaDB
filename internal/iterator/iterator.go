@@ -12,5 +12,6 @@ type Iterator interface {
 	Valid() bool
 	Key() constants.InternalKey
 	Value() []byte
+	Error() error
 	Close()
 }

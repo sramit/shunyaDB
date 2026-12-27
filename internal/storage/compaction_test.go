@@ -106,7 +106,7 @@ func fileContents(t *testing.T, s *Storage, fileNum uint64) []fileEntry {
 
 func expectGet(t *testing.T, s *Storage, lsn constants.LsnType, key string, want []byte) {
 	t.Helper()
-	got := s.Get([]byte(key))
+	got := get(t, s, []byte(key))
 	if !bytes.Equal(got, want) {
 		t.Fatalf("Get(%q) = %.30q, want %.30q", key, got, want)
 	}
@@ -356,7 +356,7 @@ func TestCompactionAgainstModel(t *testing.T) {
 
 		for i := range numKeys {
 			k := key(i)
-			got := s.Get([]byte(k))
+			got := get(t, s, []byte(k))
 			if want := model[k]; !bytes.Equal(got, want) {
 				t.Fatalf("round %d: Get(%q) = %.30q, want %.30q (seed=%d)", round, k, got, want, seed)
 			}
@@ -481,7 +481,7 @@ func TestCompactionEndToEnd(t *testing.T) {
 
 	for i := range numKeys {
 		k := key(i)
-		if got, want := s.Get(k), model[string(k)]; !bytes.Equal(got, want) {
+		if got, want := get(t, s, k), model[string(k)]; !bytes.Equal(got, want) {
 			t.Fatalf("Get(%s) = %.30q, want %.30q (seed=%d)", k, got, want, seed)
 		}
 	}

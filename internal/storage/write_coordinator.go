@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"sync"
 
 	"github.com/ssg2526/shunya/config"
@@ -13,8 +12,6 @@ type WriteCooridinator struct {
 	reqQ          chan *writeReq
 	maxBatchCount int
 	maxBatchBytes int
-	ctx           context.Context
-	cancel        context.CancelFunc
 }
 
 func InitCoordinator(storage *Storage) *WriteCooridinator {
@@ -23,11 +20,9 @@ func InitCoordinator(storage *Storage) *WriteCooridinator {
 		storage:       storage,
 		maxBatchCount: config.ShunyaConfigs.MaxWriteBatchProcessingCount,
 		maxBatchBytes: config.ShunyaConfigs.MaxWriteBatchProcessingBytes,
-		ctx:           storage.ctx,
-		cancel:        storage.cancel,
 	}
 
-	go wc.run()
+	wc.storage.bg.Go(wc.run)
 
 	return wc
 
@@ -39,7 +34,7 @@ func (wc *WriteCooridinator) run() {
 		var firstReq *writeReq
 		select {
 		case firstReq = <-wc.reqQ:
-		case <-wc.ctx.Done():
+		case <-wc.storage.ctx.Done():
 			return
 		}
 

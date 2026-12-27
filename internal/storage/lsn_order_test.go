@@ -42,7 +42,7 @@ func TestConcurrentWritersSameKey(t *testing.T) {
 		return
 	}
 
-	got := string(s.Get([]byte("hot")))
+	got := string(get(t, s, []byte("hot")))
 	finals := make([]string, writers)
 	for g := range writers {
 		finals[g] = fmt.Sprintf("w%d-%d", g, n-1)
