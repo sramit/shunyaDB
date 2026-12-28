@@ -1,0 +1,17 @@
+CPU(s):                                  8
+Model name:                              AMD EPYC 9V74 80-Core Processor
+               total        used        free      shared  buff/cache   available
+Mem:              31           0          30           0           0          30
+NAME          SIZE MODEL
+sr0           630K Virtual DVD-ROM
+nvme0n1        30G MSFT NVMe Accelerator v1.0
+├─nvme0n1p1    29G 
+├─nvme0n1p14    4M 
+├─nvme0n1p15  106M 
+└─nvme0n1p16  913M 
+nvme1n1       440G Microsoft NVMe Direct Disk v2
+/dev/nvme1n1   xfs  461148160 8864528 452283632   2% /data
+7.0.0-1027-azure
+Description:	Ubuntu 24.04.5 LTS
+go version go1.25.0 linux/amd64
+11d9e26

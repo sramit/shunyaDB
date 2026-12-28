@@ -1,0 +1,18 @@
+goos: linux
+goarch: amd64
+pkg: github.com/ssg2526/shunyaDB/internal/storage
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkPut/large-files/sequential-8         	20000000	      1745 ns/op	  68.77 MB/s	        21.97 settle-s	      2437 ssts
+BenchmarkPut/large-files/sequential-8         	20000000	      1701 ns/op	  70.55 MB/s	        23.06 settle-s	      2437 ssts
+BenchmarkPut/large-files/sequential-8         	20000000	      1676 ns/op	  71.62 MB/s	        23.42 settle-s	      2437 ssts
+BenchmarkPut/large-files/random-8             	20000000	      2268 ns/op	  52.92 MB/s	       191.6 settle-s	      1372 ssts
+BenchmarkPut/large-files/random-8             	20000000	      2387 ns/op	  50.27 MB/s	       180.0 settle-s	      1372 ssts
+BenchmarkPut/large-files/random-8             	20000000	      2377 ns/op	  50.48 MB/s	       163.3 settle-s	      1372 ssts
+BenchmarkPut/64mb-sst/sequential-8            	20000000	      3486 ns/op	  34.43 MB/s	         1.020 settle-s	        73.00 ssts
+BenchmarkPut/64mb-sst/sequential-8            	20000000	      3524 ns/op	  34.05 MB/s	         1.039 settle-s	        73.00 ssts
+BenchmarkPut/64mb-sst/sequential-8            	20000000	      3484 ns/op	  34.45 MB/s	         1.047 settle-s	        73.00 ssts
+BenchmarkPut/64mb-sst/random-8                	20000000	      5715 ns/op	  21.00 MB/s	        23.19 settle-s	        43.00 ssts
+BenchmarkPut/64mb-sst/random-8                	20000000	      5885 ns/op	  20.39 MB/s	        18.87 settle-s	        43.00 ssts
+BenchmarkPut/64mb-sst/random-8                	20000000	      5785 ns/op	  20.74 MB/s	        20.44 settle-s	        43.00 ssts
+PASS
+ok  	github.com/ssg2526/shunyaDB/internal/storage	1501.971s

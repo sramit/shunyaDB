@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: github.com/ssg2526/shunyaDB/internal/storage
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkPutParallel-8   	20000000	      4867 ns/op	  24.66 MB/s	        25.48 settle-s
+BenchmarkPutParallel-8   	20000000	      4894 ns/op	  24.52 MB/s	        24.77 settle-s
+BenchmarkPutParallel-8   	20000000	      4889 ns/op	  24.55 MB/s	        27.99 settle-s
+PASS
+ok  	github.com/ssg2526/shunyaDB/internal/storage	373.035s

@@ -1,0 +1,99 @@
+goos: linux
+goarch: amd64
+pkg: github.com/ssg2526/shunyaDB/internal/storage
+cpu: AMD EPYC 9V74 80-Core Processor                
+BenchmarkPutSustained/random/writers=1-8         	progress     1m0s  writes=10104068    rate=  168401/s  files-per-level=[2 7 12]  flush-waiting=1  compactions=1
+progress     2m0s  writes=20225360    rate=  168688/s  files-per-level=[6 10 27]  flush-waiting=0  compactions=1
+progress     3m0s  writes=30235088    rate=  166829/s  files-per-level=[5 30 30]  flush-waiting=0  compactions=1
+progress     4m0s  writes=40193522    rate=  165974/s  files-per-level=[10 45 30]  flush-waiting=0  compactions=1
+progress     5m0s  writes=50234567    rate=  167351/s  files-per-level=[15 61 30]  flush-waiting=0  compactions=1
+progress     6m0s  writes=60243376    rate=  166813/s  files-per-level=[15 83 30]  flush-waiting=0  compactions=1
+progress     7m0s  writes=70275766    rate=  167206/s  files-per-level=[22 97 30]  flush-waiting=1  compactions=1
+progress     8m0s  writes=80366531    rate=  168179/s  files-per-level=[28 113 30]  flush-waiting=0  compactions=1
+progress     9m0s  writes=90495178    rate=  168811/s  files-per-level=[30 132 30]  flush-waiting=0  compactions=1
+progress    10m0s  writes=100551620   rate=  167607/s  files-per-level=[30 153 30]  flush-waiting=0  compactions=1
+progress    11m0s  writes=110590372   rate=  167313/s  files-per-level=[49 153 30]  flush-waiting=0  compactions=1
+progress    12m0s  writes=120767020   rate=  169611/s  files-per-level=[46 180 30]  flush-waiting=0  compactions=1
+progress    13m0s  writes=130861619   rate=  168243/s  files-per-level=[38 210 30]  flush-waiting=0  compactions=1
+progress    14m0s  writes=141105481   rate=  170731/s  files-per-level=[57 210 30]  flush-waiting=1  compactions=1
+progress    15m0s  writes=151235629   rate=  168836/s  files-per-level=[45 247 30]  flush-waiting=0  compactions=1
+progress    16m0s  writes=161485248   rate=  170827/s  files-per-level=[64 247 30]  flush-waiting=1  compactions=1
+progress    17m0s  writes=171802499   rate=  171954/s  files-per-level=[84 247 30]  flush-waiting=0  compactions=1
+progress    18m0s  writes=182030293   rate=  170463/s  files-per-level=[64 291 30]  flush-waiting=1  compactions=1
+progress    19m0s  writes=192283778   rate=  170891/s  files-per-level=[84 291 30]  flush-waiting=0  compactions=1
+progress    20m0s  writes=202364128   rate=  168006/s  files-per-level=[103 291 30]  flush-waiting=0  compactions=1
+progress    21m0s  writes=212375792   rate=  166861/s  files-per-level=[74 345 30]  flush-waiting=1  compactions=1
+progress    22m0s  writes=222744218   rate=  172807/s  files-per-level=[94 345 30]  flush-waiting=0  compactions=1
+progress    23m0s  writes=232947725   rate=  170058/s  files-per-level=[114 345 30]  flush-waiting=0  compactions=1
+progress    24m0s  writes=243136210   rate=  169808/s  files-per-level=[133 345 30]  flush-waiting=0  compactions=1
+progress    25m0s  writes=253385510   rate=  170822/s  files-per-level=[92 415 30]  flush-waiting=0  compactions=1
+progress    26m0s  writes=263789780   rate=  173404/s  files-per-level=[111 415 30]  flush-waiting=1  compactions=1
+progress    27m0s  writes=274099407   rate=  171827/s  files-per-level=[131 415 30]  flush-waiting=0  compactions=1
+progress    28m0s  writes=284335609   rate=  170603/s  files-per-level=[151 415 30]  flush-waiting=0  compactions=1
+progress    29m0s  writes=294533599   rate=  169966/s  files-per-level=[170 415 30]  flush-waiting=0  compactions=1
+progress    30m0s  writes=304740548   rate=  170116/s  files-per-level=[111 503 30]  flush-waiting=1  compactions=1
+progress    31m0s  writes=315053877   rate=  171889/s  files-per-level=[131 503 30]  flush-waiting=0  compactions=1
+progress    32m0s  writes=325432488   rate=  172977/s  files-per-level=[151 503 30]  flush-waiting=0  compactions=1
+progress    33m0s  writes=335659406   rate=  170449/s  files-per-level=[170 503 30]  flush-waiting=1  compactions=1
+progress    34m0s  writes=345855985   rate=  169943/s  files-per-level=[190 503 30]  flush-waiting=0  compactions=1
+progress    35m0s  writes=356064710   rate=  170145/s  files-per-level=[209 503 30]  flush-waiting=1  compactions=1
+progress    36m0s  writes=366356076   rate=  171523/s  files-per-level=[229 503 30]  flush-waiting=0  compactions=1
+progress    37m0s  writes=376806559   rate=  174175/s  files-per-level=[149 617 30]  flush-waiting=0  compactions=1
+progress    38m0s  writes=387224638   rate=  173635/s  files-per-level=[169 617 30]  flush-waiting=0  compactions=1
+progress    39m0s  writes=397680190   rate=  174259/s  files-per-level=[189 617 30]  flush-waiting=0  compactions=1
+progress    40m0s  writes=408137903   rate=  174295/s  files-per-level=[209 617 30]  flush-waiting=0  compactions=1
+progress    41m0s  writes=418494198   rate=  172605/s  files-per-level=[228 617 30]  flush-waiting=1  compactions=1
+progress    42m0s  writes=428771697   rate=  171292/s  files-per-level=[248 617 30]  flush-waiting=0  compactions=1
+progress    43m0s  writes=439123107   rate=  172523/s  files-per-level=[268 617 30]  flush-waiting=0  compactions=1
+progress    44m0s  writes=449486105   rate=  172717/s  files-per-level=[288 617 30]  flush-waiting=0  compactions=1
+progress    45m0s  writes=459836501   rate=  172507/s  files-per-level=[307 617 30]  flush-waiting=1  compactions=1
+progress    46m0s  writes=470100852   rate=  171073/s  files-per-level=[197 764 30]  flush-waiting=0  compactions=1
+progress    47m0s  writes=480610524   rate=  175161/s  files-per-level=[217 764 30]  flush-waiting=0  compactions=1
+progress    48m0s  writes=491042690   rate=  173869/s  files-per-level=[237 764 30]  flush-waiting=0  compactions=1
+progress    49m0s  writes=500000000   rate=  149288/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    50m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    51m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    52m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    53m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    54m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    55m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    56m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    57m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    58m0s  writes=500000000   rate=       0/s  files-per-level=[254 764 30]  flush-waiting=0  compactions=1
+progress    59m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h0m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h1m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h2m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h3m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h4m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h5m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h6m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h7m0s  writes=500000000   rate=       0/s  files-per-level=[68 976 30]  flush-waiting=0  compactions=1
+progress   1h8m0s  writes=500000000   rate=       0/s  files-per-level=[0 1009 74]  flush-waiting=0  compactions=1
+progress   1h9m0s  writes=500000000   rate=       0/s  files-per-level=[0 938 145]  flush-waiting=0  compactions=1
+progress  1h10m0s  writes=500000000   rate=       0/s  files-per-level=[0 868 215]  flush-waiting=0  compactions=1
+progress  1h11m0s  writes=500000000   rate=       0/s  files-per-level=[0 797 286]  flush-waiting=0  compactions=1
+progress  1h12m0s  writes=500000000   rate=       0/s  files-per-level=[0 727 356]  flush-waiting=0  compactions=1
+progress  1h13m0s  writes=500000000   rate=       0/s  files-per-level=[0 656 427]  flush-waiting=0  compactions=1
+progress  1h14m0s  writes=500000000   rate=       0/s  files-per-level=[0 585 498]  flush-waiting=0  compactions=1
+progress  1h15m0s  writes=500000000   rate=       0/s  files-per-level=[0 513 570]  flush-waiting=0  compactions=1
+progress  1h16m0s  writes=500000000   rate=       0/s  files-per-level=[0 441 642]  flush-waiting=0  compactions=1
+progress  1h17m0s  writes=500000000   rate=       0/s  files-per-level=[0 369 714]  flush-waiting=0  compactions=1
+progress  1h18m0s  writes=500000000   rate=       0/s  files-per-level=[0 298 785]  flush-waiting=0  compactions=1
+progress  1h19m0s  writes=500000000   rate=       0/s  files-per-level=[0 226 857]  flush-waiting=0  compactions=1
+progress  1h20m0s  writes=500000000   rate=       0/s  files-per-level=[0 130 953]  flush-waiting=0  compactions=1
+progress  1h21m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 1059 20]  flush-waiting=0  compactions=1
+progress  1h22m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 913 166]  flush-waiting=0  compactions=1
+progress  1h23m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 766 313]  flush-waiting=0  compactions=1
+progress  1h24m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 620 459]  flush-waiting=0  compactions=1
+progress  1h25m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 474 605]  flush-waiting=0  compactions=1
+progress  1h26m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 328 751]  flush-waiting=0  compactions=1
+progress  1h27m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 182 897]  flush-waiting=0  compactions=1
+progress  1h28m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 39 1037 3]  flush-waiting=0  compactions=1
+progress  1h29m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 39 891 149]  flush-waiting=0  compactions=1
+progress  1h30m0s  writes=500000000   rate=       0/s  files-per-level=[0 4 39 745 295]  flush-waiting=1  compactions=1
+progress  1h31m0s  writes=500000000   rate=       0/s  files-per-level=[1 4 39 599 441]  flush-waiting=0  compactions=1
+progress  1h32m0s  writes=500000000   rate=       0/s  files-per-level=[1 4 39 452 588]  flush-waiting=0  compactions=1
+500000000	      5862 ns/op	  20.47 MB/s	        72.00 data-GB	         4.000 deepest-level	      2612 settle-s	        14.33 write-amp
+PASS
+ok  	github.com/ssg2526/shunyaDB/internal/storage	5546.479s

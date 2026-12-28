@@ -210,6 +210,16 @@ highest flushed LSN. The WAL is then replayed from that point into the memtable.
 segments whose records are all flushed are deleted in the background, always keeping
 the newest.
 
+## Benchmarks
+
+Write benchmarks on an 8-vCPU machine with a local NVMe disk, fsync off, 100-byte
+values, in-process: about 283k sequential and 147k random writes per second sustained
+with 2.4 GB of data, and about 91k random writes per second sustained with 60 GB, where
+compaction on a single thread becomes the limit. Reads haven't been measured yet.
+
+Setup, all numbers, raw output and how to reproduce them are in
+[`benchmarks/`](benchmarks/README.md).
+
 ## Development
 
 Run the same checks as CI (formatting, vet, build and all tests with the race
