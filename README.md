@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="ShunyaDB" width="600">
+  <img src="docs/logo.png" alt="ShunyaDB" width="200">
 </p>
 
 # ShunyaDB
