@@ -1,10 +1,10 @@
-<p align="center">
-  <img src="docs/logo.png" alt="ShunyaDB" width="256">
-</p>
-
 # ShunyaDB
 
 [![CI](https://github.com/ssg2526/shunyaDB/actions/workflows/ci.yml/badge.svg)](https://github.com/ssg2526/shunyaDB/actions/workflows/ci.yml)
+
+<p align="center">
+  <img src="docs/logo.png" alt="ShunyaDB" width="256">
+</p>
 
 ShunyaDB is a persistent key-value store written in Go, built from scratch on a
 log-structured merge tree (LSM tree): writes go to a write-ahead log and an in-memory
