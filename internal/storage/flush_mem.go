@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	contsants "github.com/ssg2526/shunya/internal/constants"
-	"github.com/ssg2526/shunya/internal/memtable"
-	"github.com/ssg2526/shunya/internal/sstable"
+	contsants "github.com/ssg2526/shunyaDB/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/memtable"
+	"github.com/ssg2526/shunyaDB/internal/sstable"
 )
 
 func (storage *Storage) StartFlushLoop() {

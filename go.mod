@@ -1,4 +1,4 @@
-module github.com/ssg2526/shunya
+module github.com/ssg2526/shunyaDB
 
 go 1.25.0
 

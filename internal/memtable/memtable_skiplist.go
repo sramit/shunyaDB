@@ -3,9 +3,9 @@ package memtable
 import (
 	"time"
 
-	constants "github.com/ssg2526/shunya/internal/constants"
-	"github.com/ssg2526/shunya/internal/ds/skiplist"
-	"github.com/ssg2526/shunya/internal/iterator"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/ds/skiplist"
+	"github.com/ssg2526/shunyaDB/internal/iterator"
 )
 
 type MemSkiplist struct {

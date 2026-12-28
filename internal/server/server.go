@@ -9,9 +9,9 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/ssg2526/shunya/config"
-	constants "github.com/ssg2526/shunya/internal/constants"
-	"github.com/ssg2526/shunya/internal/storage"
+	"github.com/ssg2526/shunyaDB/config"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/storage"
 )
 
 const (

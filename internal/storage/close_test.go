@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/constants"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/constants"
 )
 
 // within fails the test if f does not return in d, instead of hanging the run.

@@ -3,7 +3,7 @@ package storage
 import (
 	"sync"
 
-	"github.com/ssg2526/shunya/config"
+	"github.com/ssg2526/shunyaDB/config"
 )
 
 type WriteCooridinator struct {

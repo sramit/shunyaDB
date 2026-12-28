@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"hash/crc64"
 
-	constants "github.com/ssg2526/shunya/internal/constants"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
 )
 
 var crc64Table = crc64.MakeTable(crc64.ISO)

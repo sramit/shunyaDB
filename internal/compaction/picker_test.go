@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/sstable"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/sstable"
 )
 
 const testMaxLevels = 5

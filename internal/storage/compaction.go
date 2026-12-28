@@ -10,10 +10,10 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/ssg2526/shunya/internal/compaction"
-	constants "github.com/ssg2526/shunya/internal/constants"
-	"github.com/ssg2526/shunya/internal/iterator"
-	"github.com/ssg2526/shunya/internal/sstable"
+	"github.com/ssg2526/shunyaDB/internal/compaction"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/iterator"
+	"github.com/ssg2526/shunyaDB/internal/sstable"
 )
 
 type CompactionPicker interface {

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/constants"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/constants"
 )
 
 // walSegments returns the start LSN of every WAL segment on disk, in order.

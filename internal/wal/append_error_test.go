@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ssg2526/shunya/config"
+	"github.com/ssg2526/shunyaDB/config"
 )
 
 // AppendToWal must report a failed write instead of handing out LSNs for records

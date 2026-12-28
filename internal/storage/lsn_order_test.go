@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ssg2526/shunya/internal/sstable"
+	"github.com/ssg2526/shunyaDB/internal/sstable"
 )
 
 // runWriters runs writers goroutines doing n puts each, the way concurrent client

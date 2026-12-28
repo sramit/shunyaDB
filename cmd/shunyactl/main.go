@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ssg2526/shunya/client"
-	"github.com/ssg2526/shunya/config"
+	"github.com/ssg2526/shunyaDB/client"
+	"github.com/ssg2526/shunyaDB/config"
 )
 
 func main() {

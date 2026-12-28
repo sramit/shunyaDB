@@ -3,7 +3,7 @@ package storage
 import (
 	"encoding/binary"
 
-	constants "github.com/ssg2526/shunya/internal/constants"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
 )
 
 const (

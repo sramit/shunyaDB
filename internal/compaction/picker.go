@@ -3,8 +3,8 @@ package compaction
 import (
 	"bytes"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/sstable"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/sstable"
 )
 
 type Plan struct {

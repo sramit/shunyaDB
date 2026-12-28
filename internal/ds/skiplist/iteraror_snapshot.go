@@ -3,8 +3,8 @@ package skiplist
 import (
 	"bytes"
 
-	constants "github.com/ssg2526/shunya/internal/constants"
-	"github.com/ssg2526/shunya/internal/iterator"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/iterator"
 )
 
 type SkipListIterator struct {

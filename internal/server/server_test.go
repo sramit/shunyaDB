@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/storage"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/storage"
 )
 
 func testServer(t *testing.T) net.Conn {

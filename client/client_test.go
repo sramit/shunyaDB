@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/server"
-	"github.com/ssg2526/shunya/internal/storage"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/server"
+	"github.com/ssg2526/shunyaDB/internal/storage"
 )
 
 func TestMain(m *testing.M) {

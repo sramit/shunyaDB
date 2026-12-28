@@ -3,7 +3,7 @@ package iterator
 import (
 	"sync"
 
-	"github.com/ssg2526/shunya/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/constants"
 )
 
 type MergeIterator struct {

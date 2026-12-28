@@ -9,13 +9,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/compaction"
-	constants "github.com/ssg2526/shunya/internal/constants"
-	"github.com/ssg2526/shunya/internal/iterator"
-	"github.com/ssg2526/shunya/internal/memtable"
-	"github.com/ssg2526/shunya/internal/sstable"
-	"github.com/ssg2526/shunya/internal/wal"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/compaction"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/iterator"
+	"github.com/ssg2526/shunyaDB/internal/memtable"
+	"github.com/ssg2526/shunyaDB/internal/sstable"
+	"github.com/ssg2526/shunyaDB/internal/wal"
 )
 
 type Storage struct {

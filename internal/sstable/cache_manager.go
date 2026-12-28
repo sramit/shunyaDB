@@ -2,7 +2,7 @@ package sstable
 
 import (
 	"github.com/maypok86/otter/v2"
-	"github.com/ssg2526/shunya/config"
+	"github.com/ssg2526/shunyaDB/config"
 )
 
 type CacheManager struct {

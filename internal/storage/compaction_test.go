@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ssg2526/shunya/config"
-	"github.com/ssg2526/shunya/internal/compaction"
-	"github.com/ssg2526/shunya/internal/constants"
-	"github.com/ssg2526/shunya/internal/memtable"
-	"github.com/ssg2526/shunya/internal/sstable"
+	"github.com/ssg2526/shunyaDB/config"
+	"github.com/ssg2526/shunyaDB/internal/compaction"
+	"github.com/ssg2526/shunyaDB/internal/constants"
+	"github.com/ssg2526/shunyaDB/internal/memtable"
+	"github.com/ssg2526/shunyaDB/internal/sstable"
 )
 
 type kv struct {

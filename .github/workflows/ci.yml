@@ -15,8 +15,20 @@ concurrency:
 
 jobs:
   test-and-lint:
-    name: Test
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # let every OS finish, so a Windows failure doesn't hide the Linux result
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    # Windows support is still being worked on: its failures are reported but don't
+    # fail the workflow. Remove this once the Windows job passes.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    defaults:
+      run:
+        # Windows runners default to PowerShell; Git Bash is available on all runners
+        shell: bash
 
     steps:
       - name: Checkout code
@@ -32,7 +44,10 @@ jobs:
       - name: Verify dependencies
         run: go mod verify
 
+      # only on Linux: Windows checkouts can convert line endings to CRLF, which gofmt
+      # would report for every file
       - name: Check formatting
+        if: runner.os == 'Linux'
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then

@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ssg2526/shunya/config"
-	constants "github.com/ssg2526/shunya/internal/constants"
+	"github.com/ssg2526/shunyaDB/config"
+	constants "github.com/ssg2526/shunyaDB/internal/constants"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ssg2526/shunya/config"
+	"github.com/ssg2526/shunyaDB/config"
 )
 
 // rough write benchmarks:
