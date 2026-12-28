@@ -30,7 +30,7 @@ type fileEntry struct {
 
 type nopPicker struct{}
 
-func (nopPicker) Pick([][]sstable.SSTableMeta) *compaction.Plan { return nil }
+func (nopPicker) Pick([][]sstable.SSTableMeta, []*compaction.Plan) *compaction.Plan { return nil }
 
 // newManualStorage is a storage whose compactions only run when a test calls RunCompaction itself.
 func newManualStorage(t *testing.T) *Storage {

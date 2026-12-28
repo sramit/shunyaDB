@@ -36,14 +36,29 @@ func overlaps(a, b sstable.SSTableMeta) bool {
 }
 
 // pick turns a panic inside Pick into a test failure instead of killing the test binary.
-func pick(t *testing.T, p *LevelPicker, levels [][]sstable.SSTableMeta) (plan *Plan) {
+func pick(t *testing.T, p *LevelPicker, levels [][]sstable.SSTableMeta) *Plan {
+	t.Helper()
+	return pickWithBusy(t, p, levels, nil)
+}
+
+// pickWithBusy picks while one running compaction holds the busy files as its inputs.
+func pickWithBusy(t *testing.T, p *LevelPicker, levels [][]sstable.SSTableMeta, busy []uint64) *Plan {
+	t.Helper()
+	var running []*Plan
+	if len(busy) > 0 {
+		running = []*Plan{{InputFileNums: busy}}
+	}
+	return pickWithRunning(t, p, levels, running)
+}
+
+func pickWithRunning(t *testing.T, p *LevelPicker, levels [][]sstable.SSTableMeta, running []*Plan) (plan *Plan) {
 	t.Helper()
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("Pick panicked: %v", r)
 		}
 	}()
-	return p.Pick(levels)
+	return p.Pick(levels, running)
 }
 
 // checkPlan verifies the invariants every leveled plan must hold, whatever files it chose.
@@ -258,7 +273,6 @@ func TestPickTombstones(t *testing.T) {
 
 // Agreed design: score every level (L0 by file count, others by size / limit) and pick the highest score.
 func TestPickPrefersHighestScore(t *testing.T) {
-	t.Skip("picker scoring is not implemented yet")
 	p := testPicker(t)
 	levels := emptyLevels()
 	// L0 score 4/4 = 1.0, L2 score 200000/40000 = 5.0
@@ -290,5 +304,91 @@ func TestPickDoesNotModifyLevels(t *testing.T) {
 		}) {
 			t.Fatalf("level %d changed during Pick", i)
 		}
+	}
+}
+
+// Levels within their limit are never compacted, even when a level above is busy.
+func TestPickIgnoresLevelsWithinLimit(t *testing.T) {
+	p := testPicker(t)
+	levels := emptyLevels()
+	// L0 score 4/4 = 1.0; L1 score 2000/4000 = 0.5
+	levels[0] = []sstable.SSTableMeta{meta(1, "a", "z", 1000), meta(2, "a", "z", 1000), meta(3, "a", "z", 1000), meta(4, "a", "z", 1000)}
+	levels[1] = []sstable.SSTableMeta{meta(10, "a", "z", 2000)}
+
+	if plan := pickWithBusy(t, p, levels, []uint64{1}); plan != nil {
+		t.Fatalf("L0 is busy and L1 is within its limit, so nothing should be picked; got L%d -> L%d", plan.InputLevel, plan.OutputLevel)
+	}
+}
+
+// When the best level's plan uses a busy file, the next best level is picked instead.
+func TestPickSkipsBusyFiles(t *testing.T) {
+	p := testPicker(t)
+	levels := emptyLevels()
+	// L0 score 4/4 = 1.0; L2 score 200000/40000 = 5.0
+	levels[0] = []sstable.SSTableMeta{meta(1, "a", "z", 1000), meta(2, "a", "z", 1000), meta(3, "a", "z", 1000), meta(4, "a", "z", 1000)}
+	levels[2] = []sstable.SSTableMeta{meta(10, "a", "z", 200000)}
+
+	cases := []struct {
+		name      string
+		busy      []uint64
+		wantLevel int
+		wantNil   bool
+	}{
+		{name: "nothing busy: the highest score wins", wantLevel: 2},
+		{name: "L2 input busy: fall back to L0", busy: []uint64{10}, wantLevel: 0},
+		{name: "an L0 file busy: L2 still picked", busy: []uint64{3}, wantLevel: 2},
+		{name: "both busy: nothing", busy: []uint64{10, 3}, wantNil: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := pickWithBusy(t, p, levels, tc.busy)
+			if tc.wantNil {
+				if plan != nil {
+					t.Fatalf("got L%d -> L%d, want no plan", plan.InputLevel, plan.OutputLevel)
+				}
+				return
+			}
+			checkPlan(t, levels, plan)
+			if plan.InputLevel != tc.wantLevel {
+				t.Fatalf("picked L%d, want L%d", plan.InputLevel, tc.wantLevel)
+			}
+			for _, fn := range append(append([]uint64{}, plan.InputFileNums...), plan.OutputFileNums...) {
+				if slices.Contains(tc.busy, fn) {
+					t.Fatalf("plan uses busy file %d", fn)
+				}
+			}
+		})
+	}
+}
+
+// Equal scores go to the shallower level, so the choice doesn't depend on sort order.
+func TestPickTieGoesToShallowerLevel(t *testing.T) {
+	p := testPicker(t)
+	levels := emptyLevels()
+	// L1 score 8000/4000 = 2.0; L2 score 80000/40000 = 2.0
+	levels[1] = []sstable.SSTableMeta{meta(10, "a", "z", 8000)}
+	levels[2] = []sstable.SSTableMeta{meta(20, "a", "z", 80000)}
+
+	plan := pick(t, p, levels)
+	checkPlan(t, levels, plan)
+	if plan.InputLevel != 1 {
+		t.Fatalf("picked L%d, want L1 on a tie", plan.InputLevel)
+	}
+}
+
+// A file a running compaction writes over (one of its output files) is as busy as one
+// it reads.
+func TestPickSkipsOutputFilesOfRunningPlans(t *testing.T) {
+	p := testPicker(t)
+	levels := emptyLevels()
+	// L0 score 4/4 = 1.0; L2 score 200000/40000 = 5.0
+	levels[0] = []sstable.SSTableMeta{meta(1, "a", "z", 1000), meta(2, "a", "z", 1000), meta(3, "a", "z", 1000), meta(4, "a", "z", 1000)}
+	levels[2] = []sstable.SSTableMeta{meta(10, "a", "z", 200000)}
+
+	running := []*Plan{{InputLevel: 1, OutputLevel: 2, InputFileNums: []uint64{99}, OutputFileNums: []uint64{10}}}
+	plan := pickWithRunning(t, p, levels, running)
+	checkPlan(t, levels, plan)
+	if plan.InputLevel != 0 {
+		t.Fatalf("picked L%d although its file 10 is the output of a running compaction; want L0", plan.InputLevel)
 	}
 }

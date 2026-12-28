@@ -2,6 +2,8 @@ package compaction
 
 import (
 	"bytes"
+	"cmp"
+	"slices"
 
 	"github.com/ssg2526/shunyaDB/config"
 	"github.com/ssg2526/shunyaDB/internal/sstable"
@@ -22,6 +24,11 @@ type LevelPicker struct {
 	L0Size             int
 }
 
+type levelScore struct {
+	level int
+	score float64
+}
+
 func NewLevelPicker() *LevelPicker {
 	return &LevelPicker{
 		L0FileThreshold:    config.ShunyaConfigs.L0FileThreshold,
@@ -30,50 +37,69 @@ func NewLevelPicker() *LevelPicker {
 	}
 }
 
-func (lvlPicker *LevelPicker) Pick(levels [][]sstable.SSTableMeta) *Plan {
-	for lvlIndex, level := range levels {
-		if len(level) == 0 {
+func (lvlPicker *LevelPicker) Pick(levels [][]sstable.SSTableMeta, runningPlans []*Plan) *Plan {
+	busy := make(map[uint64]struct{})
+	for _, plan := range runningPlans {
+		for _, inputFileNum := range plan.InputFileNums {
+			busy[inputFileNum] = struct{}{}
+		}
+		for _, outputFileNum := range plan.OutputFileNums {
+			busy[outputFileNum] = struct{}{}
+		}
+	}
+
+	for _, lvlScore := range lvlPicker.scoreLevelsForPickerDesc(levels) {
+		inputOverLapFiles, outputOverlapFiles := lvlPicker.findOverlappingFilesForInputAndTargetLevels(levels, lvlScore.level, lvlScore.level+1)
+		if isLevelBusy(busy, inputOverLapFiles) || isLevelBusy(busy, outputOverlapFiles) {
 			continue
 		}
-		if lvlIndex == 0 {
-			if len(level) >= lvlPicker.L0FileThreshold {
-
-				inputOverLapFiles, outputOverlapFiles := lvlPicker.findOverlappingFilesForInputAndTargetLevels(levels, lvlIndex, lvlIndex+1)
-				return &Plan{
-					InputLevel:     lvlIndex,
-					OutputLevel:    lvlIndex + 1,
-					DropTombstones: levelsBelowEmpty(levels, lvlIndex+1),
-					TargetFileSize: uint64(config.ShunyaConfigs.SSTableFlushThresholdByte),
-					InputFileNums:  inputOverLapFiles,
-					OutputFileNums: outputOverlapFiles,
-				}
-			}
-		} else {
-			if lvlIndex >= config.ShunyaConfigs.MaxSSTLevel-1 {
-				return nil
-			}
-			lvlSize := 0
-			for _, sstMeta := range level {
-				lvlSize += int(sstMeta.SstSize)
-			}
-			lvlThreshold := lvlPicker.levelThreshold(lvlIndex)
-
-			if lvlSize >= lvlThreshold {
-				outputLevel := lvlIndex + 1
-				dropTombstone := levelsBelowEmpty(levels, outputLevel)
-				inputOverLapFiles, outputOverlapFiles := lvlPicker.findOverlappingFilesForInputAndTargetLevels(levels, lvlIndex, lvlIndex+1)
-				return &Plan{
-					InputLevel:     lvlIndex,
-					OutputLevel:    outputLevel,
-					DropTombstones: dropTombstone,
-					TargetFileSize: uint64(config.ShunyaConfigs.SSTableFlushThresholdByte),
-					InputFileNums:  inputOverLapFiles,
-					OutputFileNums: outputOverlapFiles,
-				}
-			}
+		return &Plan{
+			InputLevel:     lvlScore.level,
+			OutputLevel:    lvlScore.level + 1,
+			DropTombstones: levelsBelowEmpty(levels, lvlScore.level+1),
+			TargetFileSize: uint64(config.ShunyaConfigs.SSTableFlushThresholdByte),
+			InputFileNums:  inputOverLapFiles,
+			OutputFileNums: outputOverlapFiles,
 		}
 	}
 	return nil
+}
+
+func (lvlPicker *LevelPicker) scoreLevelsForPickerDesc(levels [][]sstable.SSTableMeta) []levelScore {
+	lastLevel := min(len(levels), config.ShunyaConfigs.MaxSSTLevel) - 1
+	lvlScores := make([]levelScore, 0, lastLevel)
+	for lvlIdx := 0; lvlIdx < lastLevel; lvlIdx++ {
+		lvl := levels[lvlIdx]
+		var score float64
+		if lvlIdx == 0 {
+			score = float64(len(lvl)) / float64(lvlPicker.L0FileThreshold)
+		} else {
+			lvlSize := 0
+			for _, sstMeta := range lvl {
+				lvlSize += int(sstMeta.SstSize)
+			}
+			score = float64(lvlSize) / float64(lvlPicker.levelThreshold(lvlIdx))
+		}
+		if score >= 1 {
+			lvlScores = append(lvlScores, levelScore{level: lvlIdx, score: score})
+		}
+	}
+	slices.SortFunc(lvlScores, func(a, b levelScore) int {
+		if c := cmp.Compare(b.score, a.score); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.level, b.level)
+	})
+	return lvlScores
+}
+
+func isLevelBusy(busy map[uint64]struct{}, fileNums []uint64) bool {
+	for _, fileNum := range fileNums {
+		if _, ok := busy[fileNum]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func levelsBelowEmpty(levels [][]sstable.SSTableMeta, outputLevel int) bool {

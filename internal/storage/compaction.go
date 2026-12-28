@@ -17,7 +17,7 @@ import (
 )
 
 type CompactionPicker interface {
-	Pick(levels [][]sstable.SSTableMeta) *compaction.Plan
+	Pick(levels [][]sstable.SSTableMeta, currentBuysFiles []*compaction.Plan) *compaction.Plan
 }
 
 func (storage *Storage) StartCompactionCleanerWorker() {
@@ -60,7 +60,7 @@ func (storage *Storage) StartCompactionLoop() {
 			storage.manifest.appendMu.Lock()
 			compactionQ := *storage.compactionQPtr.Load()
 			compactionQPostRm := slices.DeleteFunc(slices.Clone(compactionQ), func(p *compaction.Plan) bool { return p == compactionPlan })
-			NewPlan := storage.picker.Pick(storage.manifest.currentVersion.Levels)
+			NewPlan := storage.picker.Pick(storage.manifest.currentVersion.Levels, compactionQ)
 
 			for NewPlan != nil && storage.ValidatePlan(NewPlan) {
 				newCompactionQ := append(slices.Clone(compactionQPostRm), NewPlan)
@@ -70,7 +70,7 @@ func (storage *Storage) StartCompactionLoop() {
 				storage.manifest.appendMu.Lock()
 				compactionQ = *storage.compactionQPtr.Load()
 				compactionQPostRm = slices.DeleteFunc(slices.Clone(compactionQ), func(p *compaction.Plan) bool { return p == NewPlan })
-				NewPlan = storage.picker.Pick(storage.manifest.currentVersion.Levels)
+				NewPlan = storage.picker.Pick(storage.manifest.currentVersion.Levels, compactionQ)
 			}
 			storage.compactionQPtr.Store(&compactionQPostRm)
 			storage.manifest.appendMu.Unlock()

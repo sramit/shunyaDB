@@ -1,4 +1,6 @@
-<!-- logo goes here -->
+<p align="center">
+  <img src="docs/logo.png" alt="ShunyaDB" width="600">
+</p>
 
 # ShunyaDB
 
@@ -28,7 +30,7 @@ between versions. Evaluate it accordingly before trusting it with important data
   memtable. Concurrent writes are grouped into batches, so one WAL write (and one
   fsync, if enabled) covers many of them.
 - **Storage:** full memtables are flushed to sorted, immutable SST files with a block
-  index. Leveled compaction merges them in the background.
+  index. Leveled compaction merges them on a single background thread.
 - **Reads:** point lookups and range scans with pagination. Each request reads a
   consistent view at the moment it starts. Recently used blocks and indexes are cached.
 - **Recovery:** on restart, the manifest rebuilds the set of live files and the WAL is
@@ -45,9 +47,12 @@ Worth knowing before trying it out:
 - Single node only: no replication or clustering.
 - Keys and values can't contain whitespace: the protocol separates arguments with spaces.
 - No authentication or TLS.
-- Compaction runs one job at a time, and there is no write throttling when it falls behind.
+- Compaction runs on a single background thread, and writes are not slowed down when it
+  falls behind.
 - With `wal_should_fsync: false` (the default), a crash can lose roughly the last
-  `wal_flush_interval_millis` of acknowledged writes.
+  `wal_flush_interval_millis` of acknowledged writes. For durable writes, set
+  `wal_should_fsync: true`: each batch of writes is then fsynced to the WAL before it
+  is acknowledged.
 - No compression.
 - Range pages are independent requests: a scan over several pages is not a single snapshot.
 
@@ -198,7 +203,7 @@ until it is done, even if compaction has replaced them in the meantime.
 **Compaction.** When L0 has too many files, or a deeper level grows past its size
 limit, the overlapping files are merged into the next level, keeping only the newest
 version of each key. Delete markers are dropped once no deeper level could still hold
-an older value.
+an older value. Compactions run one after another on a single background thread.
 
 **Recovery.** The manifest is replayed to rebuild the list of live SST files and the
 highest flushed LSN. The WAL is then replayed from that point into the memtable. WAL

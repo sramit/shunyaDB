@@ -86,10 +86,10 @@ func (storage *Storage) FlushMemTable(memTable memtable.Memtable) {
 	}
 
 	storage.manifest.appendMu.Lock()
-	plan := storage.picker.Pick(storage.manifest.currentVersion.Levels)
+	compactionQ := *storage.compactionQPtr.Load()
+	plan := storage.picker.Pick(storage.manifest.currentVersion.Levels, compactionQ)
 
 	if plan != nil && storage.ValidatePlan(plan) {
-		compactionQ := *storage.compactionQPtr.Load()
 		newCompactionQ := append(slices.Clone(compactionQ), plan)
 		storage.compactionQPtr.Store(&newCompactionQ)
 		storage.manifest.appendMu.Unlock()
