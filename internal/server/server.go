@@ -2,7 +2,9 @@ package server
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"strconv"
@@ -10,6 +12,12 @@ import (
 	"github.com/ssg2526/shunya/config"
 	constants "github.com/ssg2526/shunya/internal/constants"
 	"github.com/ssg2526/shunya/internal/storage"
+)
+
+const (
+	maxMessageSize    = 64 << 20
+	initialBufferSize = 4096
+	dropBufferSize    = 1 << 20
 )
 
 type Command int
@@ -44,8 +52,16 @@ func Start() {
 		return
 	}
 	slog.Info("Shunya server started at", "addr", addr)
+	Serve(ln, storageEngine)
+}
+
+// Serve handles every connection accepted on ln until ln is closed.
+func Serve(ln net.Listener, storageEngine *storage.Storage) {
 	for {
 		conn, err := ln.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
 		if err != nil {
 			slog.Error("error while accepting connection", "err", err)
 			continue
@@ -57,26 +73,42 @@ func Start() {
 func handleConnection(conn net.Conn, storageEngine *storage.Storage) {
 	defer conn.Close()
 
-	buff := make([]byte, 1024)
+	buff := make([]byte, 0, initialBufferSize)
 	for {
-		bytesRed, err := conn.Read(buff)
+		var header [4]byte
+		// io ReadFull reads the whole length to fill the buffer
+		if _, err := io.ReadFull(conn, header[:]); err != nil {
+			return
+		}
+		frameSize := binary.LittleEndian.Uint32(header[:])
+		if frameSize > maxMessageSize {
+			slog.Warn("frame too large, closing connection", "size", frameSize, "max", maxMessageSize)
+			return
+		}
+		if cap(buff) < int(frameSize) {
+			buff = make([]byte, frameSize)
+		}
+		buff = buff[:frameSize]
+
+		bytesRed, err := io.ReadFull(conn, buff)
 		if err != nil {
 			slog.Error("read error:", "err", err)
 			break
 		}
+		var returnVal []byte
 		commandData, err := parseAndValidateCommand(buff[:bytesRed])
 		if err != nil {
-			conn.Write([]byte("command failed"))
-			continue
-		}
-
-		returnVal, err := executeCommand(commandData, storageEngine)
-		if err != nil {
+			returnVal = []byte("command failed")
+		} else if returnVal, err = executeCommand(commandData, storageEngine); err != nil {
 			returnVal = []byte("ERR " + err.Error())
 		}
-		_, errWrite := conn.Write(returnVal)
-		if errWrite != nil {
-			slog.Error("error while sending ack", "err", errWrite)
+		if err := writeFrame(conn, returnVal); err != nil {
+			slog.Error("error while sending ack", "err", err)
+			return
+		}
+
+		if cap(buff) > dropBufferSize {
+			buff = make([]byte, 0, initialBufferSize)
 		}
 	}
 }
@@ -161,9 +193,15 @@ func executeCommand(commandData *CommandData, storage *storage.Storage) ([]byte,
 		}
 		return value, nil
 	} else if commandData.op == uint16(SET) {
-		return []byte("OK"), storage.Put(commandData.key, commandData.value)
+		if err := storage.Put(commandData.key, commandData.value); err != nil {
+			return nil, err
+		}
+		return []byte("OK"), nil
 	} else if commandData.op == uint16(DEL) {
-		return []byte("OK"), storage.Del(commandData.key)
+		if err := storage.Del(commandData.key); err != nil {
+			return nil, err
+		}
+		return []byte("OK"), nil
 	} else if commandData.op == uint16(RANGE) {
 		resp := storage.Range(commandData.key, commandData.endKey, commandData.limit)
 		if resp.Err != nil {
@@ -190,4 +228,13 @@ func encodeRangeResponse(resp constants.RangeResponse) []byte {
 		out.WriteString("END\n")
 	}
 	return out.Bytes()
+}
+
+func writeFrame(conn net.Conn, payload []byte) error {
+	var header [4]byte
+	binary.LittleEndian.PutUint32(header[:], uint32(len(payload)))
+	// net.Buffers can take 2 slices and pass in a single syscall and no copy is needed
+	bufs := net.Buffers{header[:], payload}
+	_, err := bufs.WriteTo(conn)
+	return err
 }

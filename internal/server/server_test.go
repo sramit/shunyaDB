@@ -1,12 +1,15 @@
 package server
 
 import (
+	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ssg2526/shunya/config"
 	"github.com/ssg2526/shunya/internal/storage"
@@ -61,17 +64,30 @@ func testServer(t *testing.T) net.Conn {
 	return client
 }
 
+func frame(payload string) []byte {
+	out := binary.LittleEndian.AppendUint32(nil, uint32(len(payload)))
+	return append(out, payload...)
+}
+
+func readReply(t *testing.T, c net.Conn) string {
+	t.Helper()
+	var header [4]byte
+	if _, err := io.ReadFull(c, header[:]); err != nil {
+		t.Fatalf("reading reply length: %v", err)
+	}
+	reply := make([]byte, binary.LittleEndian.Uint32(header[:]))
+	if _, err := io.ReadFull(c, reply); err != nil {
+		t.Fatalf("reading reply: %v", err)
+	}
+	return string(reply)
+}
+
 func send(t *testing.T, c net.Conn, cmd string) string {
 	t.Helper()
-	if _, err := c.Write([]byte(cmd)); err != nil {
+	if _, err := c.Write(frame(cmd)); err != nil {
 		t.Fatal(err)
 	}
-	buf := make([]byte, 1<<16)
-	n, err := c.Read(buf)
-	if err != nil {
-		t.Fatalf("reading reply to %q: %v", cmd, err)
-	}
-	return string(buf[:n])
+	return readReply(t, c)
 }
 
 func expectReply(t *testing.T, c net.Conn, cmd, want string) {
@@ -134,5 +150,46 @@ func TestInvalidCommands(t *testing.T) {
 		if got := send(t, c, cmd); !strings.HasPrefix(got, "command failed") {
 			t.Fatalf("%q replied %q, want a failure", cmd, got)
 		}
+	}
+}
+
+// A value much larger than one network read, and larger than the buffer-drop size,
+// must arrive whole.
+func TestLargeValues(t *testing.T) {
+	c := testServer(t)
+	for _, size := range []int{2000, 2 << 20} {
+		value := strings.Repeat("x", size)
+		expectReply(t, c, "set big "+value, "OK")
+		if got := send(t, c, "get big"); got != value {
+			t.Fatalf("value of %d bytes came back as %d bytes", size, len(got))
+		}
+	}
+	// the connection still works with small requests after the buffer was dropped
+	expectReply(t, c, "set k v", "OK")
+	expectReply(t, c, "get k", "v")
+}
+
+// Requests sent back to back in one write are still handled one by one.
+func TestRequestsInOneWrite(t *testing.T) {
+	c := testServer(t)
+	batch := append(append(frame("set a 1"), frame("set b 2")...), frame("get a")...)
+	go c.Write(batch) // net.Pipe blocks the writer until the server has read everything
+	for _, want := range []string{"OK", "OK", "1"} {
+		if got := readReply(t, c); got != want {
+			t.Fatalf("reply %q, want %q", got, want)
+		}
+	}
+}
+
+// A frame longer than the limit closes the connection instead of allocating it.
+func TestOversizedFrameClosesConnection(t *testing.T) {
+	c := testServer(t)
+	header := binary.LittleEndian.AppendUint32(nil, maxMessageSize+1)
+	if _, err := c.Write(header); err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("read after an oversized frame: %v, want the connection closed (EOF)", err)
 	}
 }
