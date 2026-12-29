@@ -137,7 +137,11 @@ func (storage *Storage) RestoreData() error {
 	}
 
 	// This is done to ensure in case last wal segments also gets deleted as it is flushed and no new writes come
-	lastLsn := max(storage.wal.LastLsn(), storage.manifest.maxLsn)
+	// replay can have queued flushes, which update the manifest
+	storage.manifest.appendMu.Lock()
+	flushedLsn := storage.manifest.maxLsn
+	storage.manifest.appendMu.Unlock()
+	lastLsn := max(storage.wal.LastLsn(), flushedLsn)
 	storage.wal.AdvanceLsnTo(lastLsn)
 	storage.visibleLsn.Store(uint64(lastLsn))
 	return nil

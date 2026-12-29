@@ -56,21 +56,33 @@ func (storage *Storage) StartCompactionLoop() {
 	for {
 		select {
 		case compactionPlan := <-storage.compactionQueue:
-			storage.RunCompaction(compactionPlan)
+			err := storage.RunCompaction(compactionPlan)
 			storage.manifest.appendMu.Lock()
 			compactionQ := *storage.compactionQPtr.Load()
 			compactionQPostRm := slices.DeleteFunc(slices.Clone(compactionQ), func(p *compaction.Plan) bool { return p == compactionPlan })
-			NewPlan := storage.picker.Pick(storage.manifest.currentVersion.Levels, compactionQ)
+			// after a failure, wait for the next flush to pick again: picking now
+			// would retry the same work in a tight loop
+			var NewPlan *compaction.Plan
+			if err == nil {
+				NewPlan = storage.picker.Pick(storage.manifest.currentVersion.Levels, compactionQ)
+			} else {
+				slog.Error("compaction failed", "err", err)
+			}
 
 			for NewPlan != nil && storage.ValidatePlan(NewPlan) {
 				newCompactionQ := append(slices.Clone(compactionQPostRm), NewPlan)
 				storage.compactionQPtr.Store(&newCompactionQ)
 				storage.manifest.appendMu.Unlock()
-				storage.RunCompaction(NewPlan)
+				err = storage.RunCompaction(NewPlan)
 				storage.manifest.appendMu.Lock()
 				compactionQ = *storage.compactionQPtr.Load()
 				compactionQPostRm = slices.DeleteFunc(slices.Clone(compactionQ), func(p *compaction.Plan) bool { return p == NewPlan })
-				NewPlan = storage.picker.Pick(storage.manifest.currentVersion.Levels, compactionQ)
+				NewPlan = nil
+				if err == nil {
+					NewPlan = storage.picker.Pick(storage.manifest.currentVersion.Levels, compactionQ)
+				} else {
+					slog.Error("compaction failed", "err", err)
+				}
 			}
 			storage.compactionQPtr.Store(&compactionQPostRm)
 			storage.manifest.appendMu.Unlock()
@@ -108,7 +120,9 @@ func (storage *Storage) ValidatePlan(plan *compaction.Plan) bool {
 	return true
 }
 
-func (storage *Storage) RunCompaction(plan *compaction.Plan) {
+// RunCompaction merges the plan's files. On error the manifest is unchanged, the
+// input files stay live and the output files are deleted.
+func (storage *Storage) RunCompaction(plan *compaction.Plan) (err error) {
 	sstIterators := make([]iterator.Iterator, 0)
 	mergedFiles := append(plan.InputFileNums, plan.OutputFileNums...)
 	for _, fileNum := range mergedFiles {
@@ -116,6 +130,7 @@ func (storage *Storage) RunCompaction(plan *compaction.Plan) {
 		sstIterators = append(sstIterators, it)
 	}
 	mIt := iterator.NewMergeIterator(sstIterators)
+	defer mIt.Close()
 	mIt.First()
 
 	manifestEntry := &ManifestEntry{
@@ -127,11 +142,33 @@ func (storage *Storage) RunCompaction(plan *compaction.Plan) {
 	hasPrev := false
 
 	if mIt.Error() != nil {
-		mIt.Close()
-		return
+		return mIt.Error()
 	}
 
 	var sst *sstable.SSTable
+	var outputs []uint64
+	defer func() {
+		if sst != nil {
+			sst.Abort()
+		}
+		if err != nil && !errors.Is(err, errManifestBroken) {
+			for _, fileNum := range outputs {
+				sstable.Remove(fileNum)
+			}
+		}
+	}()
+
+	// finishOutput completes the current output file and adds it to the entry
+	finishOutput := func() error {
+		if err := sst.FinishFlush(); err != nil {
+			return err
+		}
+		appendPutOpToManifestEntry(sst, plan.OutputLevel, manifestEntry)
+		sst.Close()
+		outputs = append(outputs, sst.SstFileNum)
+		sst = nil
+		return nil
+	}
 
 	for mIt.Valid() && mIt.Error() == nil {
 		// versions of a key arrive newest first. One is unreachable if every
@@ -149,29 +186,30 @@ func (storage *Storage) RunCompaction(plan *compaction.Plan) {
 		// split only between keys: files in L1 and below must not overlap, or a
 		// later compaction could push newer versions of a key below older ones
 		if sst != nil && sst.CurrOffset >= uint64(plan.TargetFileSize) && !bytes.Equal(key.Key, sst.MaxKey) {
-			sst.FinishFlush()
-			appendPutOpToManifestEntry(sst, plan.OutputLevel, manifestEntry)
-			sst.Close()
-			sst = nil
+			if err := finishOutput(); err != nil {
+				return err
+			}
 		}
 		if sst == nil {
 			newFileNum := atomic.AddUint64(&storage.manifest.maxSStFileNum, 1)
-			sst = sstable.OpenSSTable(newFileNum)
+			if sst, err = sstable.OpenSSTable(newFileNum); err != nil {
+				return err
+			}
 		}
-		sst.FlushStream(mIt)
+		if err := sst.FlushStream(mIt); err != nil {
+			return err
+		}
 		mIt.Next()
 	}
 
 	if mIt.Error() != nil {
-		mIt.Close()
-		return
+		return mIt.Error()
 	}
-	mIt.Close()
 
 	if sst != nil {
-		sst.FinishFlush()
-		appendPutOpToManifestEntry(sst, plan.OutputLevel, manifestEntry)
-		sst.Close()
+		if err := finishOutput(); err != nil {
+			return err
+		}
 	}
 
 	for _, sstFileNum := range plan.InputFileNums {
@@ -181,7 +219,7 @@ func (storage *Storage) RunCompaction(plan *compaction.Plan) {
 		appendDelOpToManifestEntry(sstFileNum, plan.OutputLevel, manifestEntry)
 	}
 
-	storage.manifest.AppendToManifest(manifestEntry)
+	return storage.manifest.AppendToManifest(manifestEntry)
 }
 
 func appendPutOpToManifestEntry(sst *sstable.SSTable, targetLvl int, manifestEntry *ManifestEntry) {
